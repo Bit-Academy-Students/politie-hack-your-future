@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 $databasePath = dirname(__DIR__) . '/trends.sqlite';
 
-$websiteAliases = ['threads' => 'threads.com'];
-
 $comparisonWindows = ['24h' => 86400, '7d' => 7 * 86400];
 $requestedWindow = $_GET['window'] ?? '24h';
 $comparisonWindow = is_string($requestedWindow) && isset($comparisonWindows[$requestedWindow])
@@ -15,29 +13,14 @@ $olderOnly = ($_GET['tab'] ?? null) === 'older';
 $ageCutoff = (new DateTimeImmutable('today', new DateTimeZone('Europe/Amsterdam')))
     ->sub(new DateInterval('P7Y'))->format('Y-m-d');
 
-function dashboardUrl(string $window, bool $socialOnly, bool $olderOnly, ?string $summaryKey = null): string
+function dashboardUrl(string $window, bool $socialOnly, bool $olderOnly): string
 {
     return '?' . http_build_query(array_filter([
         'window' => $window,
         'view' => $socialOnly ? 'social' : null,
         'tab' => $olderOnly ? 'older' : null,
-        'samenvatting' => $summaryKey,
     ]));
 }
-
-// Apple plaatst sommige sociale apps onder nieuws, video of andere categorieën.
-const SOCIAL_APP_IDS = [
-    '389801252',  // Instagram
-    '835599320',  // TikTok
-    '447188370',  // Snapchat
-    '333903271',  // Twiter/X
-    '544007664',  // YouTube
-    '288429040',  // LinkedIn
-    '429047995',  // Pinterest
-    '460177396',  // Twitch
-    '1386412985', // WhatsApp Business
-    '1064216828', // Reddit
-];
 
 const SOCIAL_DOMAINS = [
     'instagram.com', 'tiktok.com', 'snapchat.com', 'facebook.com', 'fb.com', 'messenger.com',
@@ -91,34 +74,72 @@ function h(mixed $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-function verifiedChatSource(?string $appId, ?string $domain): ?string
+function normalizeWebsiteHost(string $host): ?string
 {
-    static $apps = null, $domains = [];
-    if ($apps === null) {
-        $apps = [];
-        $contents = @file_get_contents(dirname(__DIR__) . '/chat-bronnen.json');
-        $entries = $contents === false ? [] : json_decode($contents, true);
-        foreach (is_array($entries) ? $entries : [] as $entry) {
-            $url = $entry['source'] ?? null;
-            $source = is_string($url) ? webUrl($url) : null;
-            if ($source === null) {
-                continue;
+    $host = strtolower(rtrim($host, '.'));
+    if (!preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/', $host)) {
+        return null;
+    }
+    return substr_count($host, '.') > 1 && str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+}
+
+function chatDirectory(): array
+{
+    static $directory;
+    if ($directory !== null) {
+        return $directory;
+    }
+
+    $directory = ['apps' => [], 'domains' => [], 'aliases' => []];
+    $contents = @file_get_contents(dirname(__DIR__) . '/chat-bronnen.json');
+    $entries = $contents === false ? null : json_decode($contents, true);
+    foreach (is_array($entries) ? $entries : [] as $entry) {
+        $url = $entry['source'] ?? null;
+        if (!is_string($url) || webUrl($url) === null) {
+            continue;
+        }
+        $evidence = ['source' => $url, 'live' => ($entry['type'] ?? null) === 'live'];
+        foreach ((array) ($entry['app_store_ids'] ?? []) as $id) {
+            if (is_string($id) && ctype_digit($id)) {
+                $directory['apps'][$id] = $evidence;
             }
-            foreach ((array) ($entry['app_store_ids'] ?? []) as $id) {
-                if (is_string($id) && ctype_digit($id)) {
-                    $apps[$id] = $source;
-                }
+        }
+        $canonicalDomain = null;
+        foreach ((array) ($entry['domains'] ?? []) as $host) {
+            if (is_string($host) && ($normalized = normalizeWebsiteHost($host)) !== null) {
+                $canonicalDomain ??= $normalized;
+                $directory['domains'][$normalized] = $evidence;
             }
-            foreach ((array) ($entry['domains'] ?? []) as $host) {
-                if (is_string($host)) {
-                    $domains[strtolower($host)] = $source;
-                }
+        }
+        if ($canonicalDomain === null) {
+            continue;
+        }
+        foreach ((array) ($entry['search_names'] ?? []) as $name) {
+            if (is_string($name)) {
+                $directory['aliases'][mb_strtolower($name, 'UTF-8')] = $canonicalDomain;
             }
         }
     }
+    return $directory;
+}
 
-    $host = preg_replace('/\Awww\./', '', strtolower(rtrim($domain ?? '', '.')));
-    return $apps[$appId ?? ''] ?? $domains[$host] ?? null;
+function websiteSearchDomain(string $query): ?string
+{
+    $query = trim($query);
+    $domain = normalizeWebsiteHost($query) ?? chatDirectory()['aliases'][mb_strtolower($query, 'UTF-8')] ?? null;
+    if ($domain !== null) {
+        return $domain;
+    }
+
+    // Een losse domeinvermelding in een zoekzin identificeert de website niet.
+    if (preg_match('/[\s\\\\]/u', $query) || !preg_match('~\Ahttps?://~i', $query)) {
+        return null;
+    }
+    $url = parse_url($query);
+    if ($url === false || !isset($url['host']) || isset($url['user']) || isset($url['pass'])) {
+        return null;
+    }
+    return normalizeWebsiteHost($url['host']);
 }
 
 function appDescriptionSuggestsChat(?string $description): bool
@@ -142,26 +163,36 @@ function appDescriptionSuggestsChat(?string $description): bool
     return false;
 }
 
-function renderChatBadge(?string $appId = null, ?string $description = null, ?string $domain = null): void
+function renderChatBadge(?string $appId = null, ?string $description = null, ?string $domain = null, ?string $appleChatSource = null): void
 {
-    $source = verifiedChatSource($appId, $domain);
-    if ($source === null && !appDescriptionSuggestsChat($description)) {
+    $directory = chatDirectory();
+    $evidence = $domain === null
+        ? ($directory['apps'][$appId ?? ''] ?? null)
+        : ($directory['domains'][normalizeWebsiteHost($domain) ?? ''] ?? null);
+    $appleSource = $evidence === null && $domain === null ? webUrl($appleChatSource) : null;
+    if ($evidence === null && $appleSource === null && ($domain !== null || !appDescriptionSuggestsChat($description))) {
         return;
     }
 
-    $label = $source === null
-        ? 'Mogelijke chat tussen gebruikers volgens de appbeschrijving'
-        : 'Chat tussen gebruikers bevestigd. Bekijk de bron.';
+    $label = match (true) {
+        $appleSource !== null => 'App Store vermeldt berichten en chatten. Dit kan ook openbare interactie zijn.',
+        $evidence === null => 'Mogelijke chat tussen gebruikers volgens de appbeschrijving',
+        $evidence['live'] => 'Livechat bij streams. Bekijk de bron.',
+        default => 'Chat tussen gebruikers bevestigd. Bekijk de bron.',
+    };
     $svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
         . ' stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true" focusable="false">'
         . '<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"></path>'
         . '<path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01"></path></svg>';
     $text = ' title="' . h($label) . '" aria-label="' . h($label) . '"';
-    if ($source === null) {
+    if ($appleSource !== null) {
+        echo '<a class="chat-capability chat-possible" href="' . h($appleSource) . '"' . $text
+            . ' target="_blank" rel="noopener noreferrer">' . $svg . '<span aria-hidden="true">?</span></a>';
+    } elseif ($evidence === null) {
         echo '<span class="chat-capability chat-possible" role="img"' . $text . '>'
             . $svg . '<span aria-hidden="true">?</span></span>';
     } else {
-        echo '<a class="chat-capability" href="' . h($source) . '"' . $text
+        echo '<a class="chat-capability" href="' . h($evidence['source']) . '"' . $text
             . ' target="_blank" rel="noopener noreferrer">' . $svg . '</a>';
     }
 }

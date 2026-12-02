@@ -118,4 +118,10 @@ CREATE INDEX IF NOT EXISTS idx_observations_item
 CREATE INDEX IF NOT EXISTS idx_source_items_app
     ON source_items(app_id);
 
+CREATE TABLE IF NOT EXISTS app_store_chat (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
+    source_url TEXT,
+    checked_at TEXT NOT NULL
+);
+
 COMMIT;

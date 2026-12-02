@@ -37,10 +37,6 @@
             </section>
         <?php endif; ?>
 
-        <?php if (!$olderOnly): ?>
-            <?php require __DIR__ . '/partials/app-summary.php'; ?>
-        <?php endif; ?>
-
         <?php if ($error !== null): ?>
             <div class="error" role="alert">
                 <h2>Het overzicht kon niet worden geladen</h2>
@@ -57,7 +53,7 @@
                     <a href="<?= h(dashboardUrl($comparisonWindow, true, $olderOnly)) ?>"<?= $socialOnly ? ' aria-current="true"' : '' ?>>Alleen sociale media</a>
                 </nav>
             </div>
-            <p class="muted chat-legend">Het chat-icoon opent de bevestigende bron. Een vraagteken betekent dat de appbeschrijving op chat wijst. Zonder icoon is de chatfunctie onbekend.</p>
+            <p class="muted chat-legend">Het chaticoontje opent de bron. Een vraagteken betekent dat de App Store of appbeschrijving op chat wijst. Zonder icoon is de chatfunctie onbekend.</p>
             <?php if ($olderOnly): ?>
                 <p class="muted older-note">Uitgebracht of online vóór <?= h(dutchDate($ageCutoff, false)) ?>. Elke bron heeft een eigen ranglijst.</p>
             <?php endif; ?>
@@ -86,23 +82,6 @@
             importButton.textContent = 'Gegevens bijwerken';
         });
     </script>
-    <?php if (!$olderOnly): ?>
-        <script>
-            const summaryForm = document.getElementById('app-summary-form');
-            const summaryButton = summaryForm.querySelector('button');
-            const summaryStatus = document.getElementById('demo-status');
-
-            summaryForm.addEventListener('submit', () => {
-                summaryButton.disabled = true;
-                summaryStatus.textContent = 'Appgegevens ophalen en samenvatting maken…';
-            });
-
-            window.addEventListener('pageshow', () => {
-                summaryButton.disabled = false;
-                summaryStatus.textContent = '';
-            });
-        </script>
-    <?php endif; ?>
 </body>
 
 </html>
