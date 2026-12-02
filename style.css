@@ -362,7 +362,8 @@ section {
     margin-bottom: 14px;
 }
 
-.chat-capability {
+.chat-capability,
+.login-capability {
     align-self: center;
     display: inline-flex;
     align-items: center;
