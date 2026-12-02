@@ -142,6 +142,26 @@ function appDescriptionSuggestsChat(?string $description): bool
     return false;
 }
 
+function appDescriptionSuggestsLogin(?string $description): bool
+{
+    $text = mb_strtolower($description ?? '', 'UTF-8');
+    if ($text === '') {
+        return false;
+    }
+
+    $terms = [
+        'login', 'log in', 'sign in', 'sign-in', 'signin',
+        'inloggen', 'inlogpagina', 'aanmelden', 'account vereist',
+        'account nodig', 'create account', 'maak een account',
+    ];
+    foreach ($terms as $term) {
+        if (mb_stripos($text, $term, 0, 'UTF-8') !== false) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function renderChatBadge(?string $appId = null, ?string $description = null, ?string $domain = null): void
 {
     $source = verifiedChatSource($appId, $domain);
@@ -164,6 +184,29 @@ function renderChatBadge(?string $appId = null, ?string $description = null, ?st
         echo '<a class="chat-capability" href="' . h($source) . '"' . $text
             . ' target="_blank" rel="noopener noreferrer">' . $svg . '</a>';
     }
+}
+
+function renderLoginBadge(?string $appId = null, ?string $description = null, ?string $domain = null): void
+{
+    $loginDomains = [
+        'discord.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'reddit.com',
+        'snapchat.com', 'telegram.org', 'threads.com', 'threads.net', 'tiktok.com',
+        'twitch.tv', 'x.com', 'twitter.com', 'whatsapp.com',
+    ];
+    $host = preg_replace('/\Awww\./', '', strtolower(rtrim($domain ?? '', '.')));
+
+    if (!appDescriptionSuggestsLogin($description) && !in_array($host, $loginDomains, true)) {
+        return;
+    }
+
+    $label = 'Inlogpagina of account aanwezig';
+    $svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
+        . ' stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true" focusable="false">'
+        . '<circle cx="12" cy="8" r="3"></circle>'
+        . '<path d="M5.5 20v-1.5A6.5 6.5 0 0 1 12 12a6.5 6.5 0 0 1 6.5 6.5V20"></path>'
+        . '<path d="M17 5.5v5M14.5 8h5"></path></svg>';
+    echo '<span class="login-capability" role="img" title="' . h($label) . '"'
+        . ' aria-label="' . h($label) . '">' . $svg . '</span>';
 }
 
 function webUrl(?string $url): ?string
