@@ -88,7 +88,7 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p class="muted" style="padding: 10px 22px">De appnamen en posities komen uit deze meting. Ontwikkelaar en categorie komen uit de laatst opgeslagen appgegevens.</p>
+                        <p class="muted feed-note">De appnamen en posities komen uit deze meting. Ontwikkelaar en categorie komen uit de laatst opgeslagen appgegevens.</p>
                     <?php else: ?>
                         <div class="trends">
                             <?php foreach ($rows as $row):
@@ -122,7 +122,7 @@
                             <?php endforeach; ?>
                         </div>
                         <?php if ($isGoogle): ?>
-                            <p class="muted" style="padding: 10px 22px">Google geeft het zoekvolume als geschatte ondergrens. De volgorde komt uit de bronlijst.</p>
+                            <p class="muted feed-note">Google geeft het zoekvolume als geschatte ondergrens. De volgorde komt uit de bronlijst.</p>
                         <?php endif; ?>
                     <?php endif; ?>
                 </section>
