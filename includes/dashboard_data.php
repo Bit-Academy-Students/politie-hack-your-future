@@ -1,8 +1,11 @@
 <?php
 
+require_once __DIR__ . '/social-apps.php';
+
 $error = null;
 $totals = [];
 $feeds = [];
+$appleChatSources = [];
 $appSnapshot = $appBaseline = $searchSnapshot = $radarSnapshot = null;
 $risingApps = $legacyRisingApps = $chartEntries = $recentReleases = $websiteLeads = $radarDomains = [];
 $olderSearchGains = $olderSteamGains = [];
@@ -19,6 +22,12 @@ try {
     $db->exec('PRAGMA query_only = ON'); // This page only reads the database.
     $db->exec('PRAGMA busy_timeout = 5000');
     $db->beginTransaction(); // Read all panels from a consistent database view.
+
+    if ($db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_store_chat'")->fetchColumn()) {
+        $appleChatSources = $db->query(
+            'SELECT app_id, source_url FROM app_store_chat WHERE source_url IS NOT NULL AND checked_at >= datetime(\'now\', \'-30 days\')'
+        )->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
 
     $totals = $db->query(
         "SELECT
@@ -124,20 +133,20 @@ try {
             $findRows->execute([$snapshot['snapshot_id']]);
             $rows = $findRows->fetchAll();
             if ($socialOnly && $source['provider'] === 'apple') {
-                $rows = array_filter($rows, static fn(array $app): bool => (int) $app['category_id'] === 6005
-                    || in_array((string) $app['app_id'], SOCIAL_APP_IDS, true));
+                $rows = array_filter($rows, 'isSocialApp');
             }
-            if ($socialOnly && $source['provider'] === 'google_trends') {
-                $socialRows = [];
+            if ($source['provider'] === 'google_trends') {
+                $searchRows = [];
                 foreach ($rows as $row) {
-                    $term = mb_strtolower(trim($row['title']), 'UTF-8');
-                    $alias = $websiteAliases[$term] ?? null;
-                    $row['domain'] = $alias !== null && isSocialDomain($alias) ? $alias : socialSearchDomain($term);
-                    if ($row['domain'] !== null) {
-                        $socialRows[] = $row;
+                    $row['domain'] = websiteSearchDomain($row['title']);
+                    $socialMatch = !$socialOnly || ($row['domain'] !== null
+                        ? isSocialDomain($row['domain'])
+                        : socialSearchDomain(mb_strtolower($row['title'], 'UTF-8')) !== null);
+                    if ($socialMatch) {
+                        $searchRows[] = $row;
                     }
                 }
-                $rows = $socialRows;
+                $rows = $searchRows;
             }
             $findArticles->execute([$snapshot['snapshot_id']]);
             foreach ($findArticles->fetchAll() as $article) {
@@ -207,12 +216,7 @@ try {
             ) {
                 $searchSnapshot = $snapshot;
                 foreach ($rows as $row) {
-                    $term = mb_strtolower(trim($row['title']), 'UTF-8');
-                    $domain = $row['domain'] ?? $websiteAliases[$term] ?? $term;
-                    // Only explicit domain searches and exact configured aliases qualify.
-                    // Article domains identify the publisher, not the subject of a search.
-                    if (preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/', $domain)) {
-                        $row['domain'] = $domain;
+                    if ($row['domain'] !== null) {
                         $websiteLeads[] = $row;
                     }
                 }
@@ -231,7 +235,7 @@ try {
                     $previousSearches = array_column($findRows->fetchAll(), null, 'item_id');
                     foreach ($rows as $row) {
                         $term = mb_strtolower(trim($row['title']), 'UTF-8');
-                        $domain = $row['domain'] ?? $websiteAliases[$term] ?? socialSearchDomain($term) ?? $term;
+                        $domain = $row['domain'] ?? socialSearchDomain($term) ?? $term;
                         $age = olderWebsite($domain, $ageCutoff);
                         $previous = $previousSearches[$row['item_id']] ?? null;
                         if ($age === null || $row['source_published_at'] === null
@@ -240,7 +244,8 @@ try {
                             || $row['traffic_lower_bound'] <= $previous['traffic_lower_bound']) {
                             continue;
                         }
-                        $olderSearchGains[] = $row + $age + [
+                        $olderSearchGains[] = $age + $row + [
+                            'chat_domain' => $row['domain'],
                             'previous_label' => $previous['traffic_label'],
                             'gain' => $row['traffic_lower_bound'] - $previous['traffic_lower_bound'],
                         ];

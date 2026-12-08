@@ -61,8 +61,7 @@
                                                     <div class="origin-name">
                                                         <strong><?= h($lead['domain']) ?></strong>
                                                         <?php originIcon($lead['domain'], originFor(domain: $lead['domain'])); ?>
-                                                        <?php renderChatBadge(domain: $lead['domain']); ?>
-                                                        <?php renderLoginBadge(domain: $lead['domain']); ?>
+                                                        <?php renderChatBadge(domain: $lead['chat_domain']); ?>
                                                     </div>
                                                     <p class="muted"><?= h($lead['title']) ?> · <a href="<?= h($lead['source']) ?>">Online in <?= h(substr($lead['since'], 0, 4)) ?></a></p>
                                                 </div>
