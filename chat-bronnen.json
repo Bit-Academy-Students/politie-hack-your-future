@@ -7,42 +7,105 @@
     {
         "name": "Threads (web)",
         "domains": ["threads.com", "threads.net"],
+        "search_names": ["Threads", "Instagram Threads", "Threads app"],
         "source": "https://www.threads.com/@conno_r/post/DX9yHGTDu7h"
     },
     {
         "name": "Reddit",
         "app_store_ids": ["1064216828"],
         "domains": ["reddit.com", "chat.reddit.com"],
+        "search_names": ["Reddit"],
         "source": "https://support.reddithelp.com/hc/en-us/articles/39411701270036-How-to-use-Reddit-Chat"
     },
     {
         "name": "Discord",
         "app_store_ids": ["985746746"],
         "domains": ["discord.com"],
+        "search_names": ["Discord"],
         "source": "https://support.discord.com/hc/en-us/articles/4412085582359-Text-Channels-Text-Chat-In-Voice-Channels"
     },
     {
         "name": "X",
         "app_store_ids": ["333903271"],
         "domains": ["x.com", "twitter.com"],
+        "search_names": ["Twitter"],
         "source": "https://help.x.com/en/using-x/direct-messages"
     },
     {
         "name": "WhatsApp",
         "app_store_ids": ["310633997", "1386412985"],
         "domains": ["whatsapp.com", "web.whatsapp.com"],
+        "search_names": ["WhatsApp", "WhatsApp Web", "Whats App"],
         "source": "https://blog.whatsapp.com/whats-app-web/"
     },
     {
         "name": "Telegram",
         "app_store_ids": ["686449807"],
         "domains": ["telegram.org", "web.telegram.org"],
+        "search_names": ["Telegram", "Telegram Web"],
         "source": "https://telegram.org/faq"
     },
     {
         "name": "Twitch",
         "app_store_ids": ["460177396"],
         "domains": ["twitch.tv", "m.twitch.tv"],
+        "search_names": ["Twitch"],
+        "type": "live",
         "source": "https://help.twitch.tv/s/article/chat-basics"
+    },
+    {
+        "name": "Instagram",
+        "domains": ["instagram.com"],
+        "search_names": ["Instagram"],
+        "source": "https://www.instagram.com/direct/inbox/"
+    },
+    {
+        "name": "Facebook",
+        "domains": ["facebook.com"],
+        "search_names": ["Facebook", "Facebook Messenger"],
+        "source": "https://www.facebook.com/messages/"
+    },
+    {
+        "name": "Snapchat",
+        "domains": ["web.snapchat.com", "snapchat.com"],
+        "search_names": ["Snapchat", "Snapchat Web"],
+        "source": "https://help.snapchat.com/hc/en-gb/articles/7121575005332-How-to-Call-Snap-and-Chat-from-Snapchat-for-Web"
+    },
+    {
+        "name": "LinkedIn",
+        "domains": ["linkedin.com"],
+        "search_names": ["LinkedIn"],
+        "source": "https://www.linkedin.com/help/linkedin/answer/a550206"
+    },
+    {
+        "name": "Pinterest",
+        "domains": ["pinterest.com", "pinterest.nl"],
+        "search_names": ["Pinterest"],
+        "source": "https://help.pinterest.com/en-gb/article/send-messages"
+    },
+    {
+        "name": "Bluesky",
+        "domains": ["bsky.app"],
+        "search_names": ["Bluesky"],
+        "source": "https://bsky.social/about/blog/05-22-2024-direct-messages"
+    },
+    {
+        "name": "YouTube",
+        "domains": ["youtube.com", "m.youtube.com"],
+        "search_names": ["YouTube", "You Tube"],
+        "type": "live",
+        "source": "https://support.google.com/youtube/answer/2524549"
+    },
+    {
+        "name": "Marktplaats",
+        "domains": ["marktplaats.nl"],
+        "search_names": ["Marktplaats"],
+        "source": "https://help.marktplaats.nl/s/article/hoe-kan-ik-een-bericht-versturen-naar-de-verkoper"
+    },
+    {
+        "name": "Vinted",
+        "domains": ["vinted.nl"],
+        "search_names": ["Vinted"],
+        "source": "https://www.vinted.nl/help/1594"
     }
 ]

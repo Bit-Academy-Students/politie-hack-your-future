@@ -459,6 +459,14 @@ function importTrends(string $databasePath): array
             $results[$import] = ['source' => $source, 'count' => null, 'error' => $error->getMessage()];
         }
     }
+    if ($results['importAppleApps']['error'] === null && class_exists(DOMDocument::class)) {
+        require_once __DIR__ . '/includes/app-store-chat.php';
+        try {
+            refreshAppStoreChat($db);
+        } catch (Throwable $error) {
+            error_log('App Store-chatgegevens: ' . $error->getMessage());
+        }
+    }
     return $results;
 }
 

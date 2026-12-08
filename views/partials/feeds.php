@@ -78,8 +78,7 @@
                                                 <div class="origin-name">
                                                     <?php if ($url !== null): ?><a href="<?= h($url) ?>" target="_blank" rel="noopener noreferrer"><?= h($row['title']) ?></a><?php else: ?><span><?= h($row['title']) ?></span><?php endif; ?>
                                                     <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'])); ?>
-                                                    <?php renderChatBadge($row['app_id'], $row['app_description']); ?>
-                                                    <?php renderLoginBadge($row['app_id'], $row['app_description']); ?>
+                                                    <?php renderChatBadge($row['app_id'], $row['app_description'], appleChatSource: $appleChatSources[$row['app_id']] ?? null); ?>
                                                 </div>
                                             </td>
                                             <td><?= h($row['developer_name'] ?? '—') ?></td>
@@ -89,15 +88,11 @@
                                 </tbody>
                             </table>
                         </div>
-                        <p class="muted" style="padding: 10px 22px">De appnamen en posities komen uit deze meting. Ontwikkelaar en categorie komen uit de laatst opgeslagen appgegevens.</p>
+                        <p class="muted feed-note">De appnamen en posities komen uit deze meting. Ontwikkelaar en categorie komen uit de laatst opgeslagen appgegevens.</p>
                     <?php else: ?>
                         <div class="trends">
                             <?php foreach ($rows as $row):
-                                $term = mb_strtolower(trim($row['title']), 'UTF-8');
-                                $domain = $isGoogle ? ($row['domain'] ?? $websiteAliases[$term] ?? socialSearchDomain($term)) : null;
-                                if ($isGoogle && $domain === null && preg_match('/\A(?:[a-z0-9-]+\.)+[a-z]{2,63}\z/', $term)) {
-                                    $domain = $term;
-                                }
+                                $domain = $row['domain'] ?? null;
                             ?>
                                 <article>
                                     <div class="trend-heading">
@@ -128,7 +123,7 @@
                             <?php endforeach; ?>
                         </div>
                         <?php if ($isGoogle): ?>
-                            <p class="muted" style="padding: 10px 22px">Google geeft het zoekvolume als geschatte ondergrens. De volgorde komt uit de bronlijst.</p>
+                            <p class="muted feed-note">Google geeft het zoekvolume als geschatte ondergrens. De volgorde komt uit de bronlijst.</p>
                         <?php endif; ?>
                     <?php endif; ?>
                 </section>
