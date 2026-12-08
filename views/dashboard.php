@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Politie app tracker · Internettrends in Nederland</title>
+    <title>OSINT app tracker · Internettrends in Nederland</title>
     <link rel="stylesheet" href="style.css?v=<?= (int) filemtime(dirname(__DIR__) . '/style.css') ?>">
     <script defer src="herkomst.js?v=<?= (int) filemtime(dirname(__DIR__) . '/herkomst.js') ?>"></script>
 </head>
@@ -14,7 +14,7 @@
         <header class="masthead dashboard-masthead">
             <div class="masthead-top">
                 <a class="brand" href="<?= h(dashboardUrl($comparisonWindow, false, false)) ?>">
-                    <span class="brand-mark" aria-hidden="true"></span>Politie app tracker
+                    <span class="brand-mark" aria-hidden="true"></span>OSINT app tracker
                 </a>
                 <form method="post" id="import-form" action="<?= h($importDashboardUrl) ?>">
                     <input type="hidden" name="action" value="import-trends">
