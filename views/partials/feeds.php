@@ -101,6 +101,7 @@
                                             <?php if ($row['app_id'] !== null || $domain !== null): ?>
                                                 <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'], $domain)); ?>
                                                 <?php renderChatBadge($row['app_id'], $row['app_description'], $domain); ?>
+                                                <?php renderLoginBadge($row['app_id'], $row['app_description'], $domain); ?>
                                             <?php endif; ?>
                                         </div>
                                         <?php if ($isGoogle): ?><span class="badge"><?= h($row['traffic_label'] ?? 'Zoekvolume onbekend') ?></span><?php endif; ?>

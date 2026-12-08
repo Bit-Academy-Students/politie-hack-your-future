@@ -523,7 +523,8 @@ section {
     padding: 3px 0 4px;
 }
 
-.chat-capability {
+.chat-capability,
+.login-capability {
     align-self: center;
     display: inline-flex;
     align-items: center;
