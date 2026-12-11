@@ -13,7 +13,7 @@
     <main>
         <header class="masthead dashboard-masthead">
             <div class="masthead-top">
-                <a class="brand" href="<?= h(dashboardUrl($comparisonWindow, false, false)) ?>">
+                <a class="brand" href="<?= h(dashboardUrl($comparisonWindow, false, false, $appRankLimit)) ?>">
                     <span class="brand-mark" aria-hidden="true"></span>OSINT app tracker
                 </a>
                 <form method="post" id="import-form" action="<?= h($importDashboardUrl) ?>">
@@ -53,14 +53,27 @@
         <?php else: ?>
             <div class="dashboard-filters">
                 <nav class="window-picker view-filter" aria-label="Dashboardpagina">
-                    <a href="<?= h(dashboardUrl($comparisonWindow, $socialOnly, false)) ?>"<?= !$olderOnly ? ' aria-current="page"' : '' ?>>Overzicht</a>
-                    <a href="<?= h(dashboardUrl($comparisonWindow, $socialOnly, true)) ?>"<?= $olderOnly ? ' aria-current="page"' : '' ?>>Grootste stijgers · 7+ jaar</a>
+                    <a href="<?= h(dashboardUrl($comparisonWindow, $socialOnly, false, $appRankLimit)) ?>"<?= !$olderOnly ? ' aria-current="page"' : '' ?>>Overzicht</a>
+                    <a href="<?= h(dashboardUrl($comparisonWindow, $socialOnly, true, $appRankLimit)) ?>"<?= $olderOnly ? ' aria-current="page"' : '' ?>>Grootste stijgers · 7+ jaar</a>
                 </nav>
                 <nav class="window-picker view-filter" aria-label="Filter op soort trend">
-                    <a href="<?= h(dashboardUrl($comparisonWindow, false, $olderOnly)) ?>"<?= !$socialOnly ? ' aria-current="true"' : '' ?>>Alles</a>
-                    <a href="<?= h(dashboardUrl($comparisonWindow, true, $olderOnly)) ?>"<?= $socialOnly ? ' aria-current="true"' : '' ?>>Alleen sociale media</a>
+                    <a href="<?= h(dashboardUrl($comparisonWindow, false, $olderOnly, $appRankLimit)) ?>"<?= !$socialOnly ? ' aria-current="true"' : '' ?>>Alles</a>
+                    <a href="<?= h(dashboardUrl($comparisonWindow, true, $olderOnly, $appRankLimit)) ?>"<?= $socialOnly ? ' aria-current="true"' : '' ?>>Alleen sociale media</a>
+                </nav>
+                <nav class="window-picker view-filter" aria-label="Bereik App Store-ranglijst">
+                    <?php foreach ([100, 200] as $limit): ?>
+                        <a href="<?= h(dashboardUrl($comparisonWindow, $socialOnly, $olderOnly, $limit)) ?>"<?= $limit === $appRankLimit ? ' aria-current="true"' : '' ?>>Top <?= h($limit) ?></a>
+                    <?php endforeach; ?>
                 </nav>
             </div>
+            <?php if ($appRankLimit === 200 && $appChartCoverage < $appRankLimit): ?>
+                <p class="comparison-note">
+                    <strong>Top 200 is onvolledig.</strong>
+                    <span><?= $appChartCoverage > 0
+                        ? "De laatste Nederlandse App Store-meting loopt tot positie $appChartCoverage."
+                        : 'Er is nog geen Nederlandse App Store-ranglijst opgeslagen.' ?></span>
+                </p>
+            <?php endif; ?>
             <details class="chat-legend muted">
                 <summary>Uitleg bij chat-icoontjes</summary>
                 <p>Een klikbaar chaticoontje opent de bron. Een vraagteken betekent dat de App Store of appbeschrijving op chat wijst. Zonder icoon is de chatfunctie onbekend.</p>

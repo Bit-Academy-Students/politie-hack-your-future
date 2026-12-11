@@ -7,7 +7,7 @@ require_once __DIR__ . '/leeftijden.php';
 require_once __DIR__ . '/includes/dashboard_helpers.php';
 
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-$importDashboardUrl = dashboardUrl($comparisonWindow, $socialOnly, $olderOnly);
+$importDashboardUrl = dashboardUrl($comparisonWindow, $socialOnly, $olderOnly, $appRankLimit);
 session_start(['use_strict_mode' => 1, 'cookie_httponly' => 1, 'cookie_samesite' => 'Lax']);
 $importToken = $_SESSION['import_token'] ??= bin2hex(random_bytes(32));
 

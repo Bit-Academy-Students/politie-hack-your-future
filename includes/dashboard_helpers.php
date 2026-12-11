@@ -10,15 +10,17 @@ $comparisonWindow = is_string($requestedWindow) && isset($comparisonWindows[$req
     ? $requestedWindow : '24h';
 $socialOnly = ($_GET['view'] ?? null) === 'social';
 $olderOnly = ($_GET['tab'] ?? null) === 'older';
+$appRankLimit = in_array($_GET['top'] ?? null, ['200', '1000'], true) ? 200 : 100;
 $ageCutoff = (new DateTimeImmutable('today', new DateTimeZone('Europe/Amsterdam')))
     ->sub(new DateInterval('P7Y'))->format('Y-m-d');
 
-function dashboardUrl(string $window, bool $socialOnly, bool $olderOnly): string
+function dashboardUrl(string $window, bool $socialOnly, bool $olderOnly, int $appRankLimit): string
 {
     return '?' . http_build_query(array_filter([
         'window' => $window,
         'view' => $socialOnly ? 'social' : null,
         'tab' => $olderOnly ? 'older' : null,
+        'top' => $appRankLimit === 200 ? 200 : null,
     ]));
 }
 
@@ -195,6 +197,26 @@ function renderChatBadge(?string $appId = null, ?string $description = null, ?st
         echo '<a class="chat-capability" href="' . h($evidence['source']) . '"' . $text
             . ' target="_blank" rel="noopener noreferrer">' . $svg . '</a>';
     }
+}
+
+function appDescriptionSuggestsLogin(?string $description): bool
+{
+    $text = mb_strtolower($description ?? '', 'UTF-8');
+    if ($text === '') {
+        return false;
+    }
+
+    $terms = [
+        'login', 'log in', 'sign in', 'sign-in', 'signin',
+        'inloggen', 'inlogpagina', 'aanmelden', 'account vereist',
+        'account nodig', 'create account', 'maak een account',
+    ];
+    foreach ($terms as $term) {
+        if (mb_stripos($text, $term, 0, 'UTF-8') !== false) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function renderLoginBadge(?string $appId = null, ?string $description = null, ?string $domain = null): void
