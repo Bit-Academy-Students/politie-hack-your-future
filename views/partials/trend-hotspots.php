@@ -1,3 +1,26 @@
+<?php
+$normalizeCrossReferenceDomain = static function (?string $domain): ?string {
+    $domain = strtolower(rtrim(trim((string) $domain), '.'));
+    $domain = preg_replace('/\Awww\./', '', $domain) ?? $domain;
+    return $domain !== '' ? $domain : null;
+};
+
+$radarCrossReferenceDomains = [];
+foreach ($radarDomains as $radarDomain) {
+    $normalized = $normalizeCrossReferenceDomain($radarDomain['domain'] ?? null);
+    if ($normalized !== null) {
+        $radarCrossReferenceDomains[$normalized] = true;
+    }
+}
+
+$googleCrossReferenceDomains = [];
+foreach (($olderOnly ? $olderSearchGains : $websiteLeads) as $lead) {
+    $normalized = $normalizeCrossReferenceDomain($lead['domain'] ?? null);
+    if ($normalized !== null) {
+        $googleCrossReferenceDomains[$normalized] = true;
+    }
+}
+?>
                     <section aria-labelledby="radar-hotspots-title">
                         <div class="feed-heading">
                             <div>
@@ -25,7 +48,12 @@
                                                 </div>
                                                 <?php if ($olderOnly): ?><p class="muted"><a href="<?= h($domain['source']) ?>">Online in <?= h(substr($domain['since'], 0, 4)) ?></a></p><?php endif; ?>
                                             </div>
-                                            <span class="badge">#<?= h($domain['rank']) ?></span>
+                                                <div>
+                                                    <?php if (isset($googleCrossReferenceDomains[$normalizeCrossReferenceDomain($domain['domain'] ?? null)])): ?>
+                                                        <span class="badge">Google Trends bevestigd</span>
+                                                    <?php endif; ?>
+                                                    <span class="badge">#<?= h($domain['rank']) ?></span>
+                                                </div>
                                         </li>
                                     <?php endforeach; ?>
                                 </ol>
@@ -64,7 +92,12 @@
                                                     </div>
                                                     <p class="muted"><?= h($lead['title']) ?> · <a href="<?= h($lead['source']) ?>">Online in <?= h(substr($lead['since'], 0, 4)) ?></a></p>
                                                 </div>
-                                                <span class="badge"><?= h($lead['previous_label']) ?> → <?= h($lead['traffic_label']) ?></span>
+                                                <div>
+                                                    <?php if (isset($radarCrossReferenceDomains[$normalizeCrossReferenceDomain($lead['domain'] ?? null)])): ?>
+                                                        <span class="badge">Cloudflare bevestigd</span>
+                                                    <?php endif; ?>
+                                                    <span class="badge"><?= h($lead['previous_label']) ?> → <?= h($lead['traffic_label']) ?></span>
+                                                </div>
                                             </li>
                                         <?php endforeach; ?>
                                     </ul>
@@ -85,7 +118,12 @@
                                                 </div>
                                                 <div class="muted">Gezocht op Google: <?= h($lead['title']) ?></div>
                                             </div>
-                                            <span class="badge"><?= h($lead['traffic_label'] ?? 'Zoekvolume onbekend') ?></span>
+                                            <div>
+                                                <?php if (isset($radarCrossReferenceDomains[$normalizeCrossReferenceDomain($lead['domain'] ?? null)])): ?>
+                                                    <span class="badge">Cloudflare bevestigd</span>
+                                                <?php endif; ?>
+                                                <span class="badge"><?= h($lead['traffic_label'] ?? 'Zoekvolume onbekend') ?></span>
+                                            </div>
                                         </li>
                                     <?php endforeach; ?>
                                 </ul>
