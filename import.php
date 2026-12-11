@@ -5,19 +5,104 @@ declare(strict_types=1);
 // Run schema.sql against your existing SQLite database first.
 // Each function returns the number of imported items or throws on failure.
 
-function importAppleApps(PDO $db): int
+function fetchAppleTop200(): array
 {
-    $url = 'https://itunes.apple.com/nl/rss/topfreeapplications/limit=100/json';
+    $url = 'https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?cc=nl&genreId=36&l=nl&popId=27';
     $context = stream_context_create(['http' => [
-        'timeout' => 30,
-        'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\n",
+        'timeout' => 15,
+        'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\nX-Apple-Store-Front: 143452,29\r\n",
     ]]);
     $raw = @file_get_contents($url, false, $context);
     if ($raw === false) {
-        throw new RuntimeException('Could not download the Apple feed.');
+        throw new RuntimeException('Could not download the Dutch Apple top chart.');
     }
-    $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-    $feed = $data['feed'] ?? null;
+
+    $chart = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    $ids = $chart['pageData']['segmentedControl']['segments'][0]['pageData']['selectedChart']['adamIds'] ?? null;
+    if (!is_array($ids) || !array_is_list($ids) || count($ids) < 200) {
+        throw new RuntimeException('The Dutch Apple chart did not return 200 positions.');
+    }
+    $ids = array_slice($ids, 0, 200);
+    foreach ($ids as $id) {
+        if ((!is_int($id) && !is_string($id)) || !ctype_digit((string) $id) || (int) $id < 1) {
+            throw new RuntimeException('The Dutch Apple chart contains an invalid app ID.');
+        }
+    }
+    if (count(array_unique($ids)) !== 200) {
+        throw new RuntimeException('The Dutch Apple chart contains duplicate app IDs.');
+    }
+
+    $lookupUrl = 'https://itunes.apple.com/lookup?country=nl&entity=software&id=' . implode(',', $ids);
+    $lookupRaw = @file_get_contents($lookupUrl, false, $context);
+    if ($lookupRaw === false) {
+        throw new RuntimeException('Could not download metadata for the Dutch Apple top chart.');
+    }
+    $lookup = json_decode($lookupRaw, true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($lookup['results'] ?? null)) {
+        throw new RuntimeException('The Dutch Apple lookup did not return app metadata.');
+    }
+    $appsById = array_column($lookup['results'], null, 'trackId');
+    $lockups = $chart['storePlatformData']['lockup']['results'] ?? [];
+
+    // Keep Apple's chart order. The lookup response has its own ordering.
+    $entries = [];
+    foreach ($ids as $id) {
+        $app = $appsById[$id] ?? [];
+        $lockup = $lockups[$id] ?? [];
+        $name = $app['trackName'] ?? $lockup['name'] ?? null;
+        $images = [];
+        foreach ([60, 100, 512] as $height) {
+            if (isset($app["artworkUrl$height"])) {
+                $images[] = ['attributes' => ['height' => $height], 'label' => $app["artworkUrl$height"]];
+            }
+        }
+        // Use the same entry format as the RSS fallback so both paths share one writer.
+        $entries[] = [
+            'id' => [
+                'label' => $app['trackViewUrl'] ?? $lockup['url'] ?? "https://apps.apple.com/nl/app/id$id",
+                'attributes' => ['im:id' => $id, 'im:bundleId' => $app['bundleId'] ?? $lockup['bundleId'] ?? null],
+            ],
+            'im:name' => ['label' => $name],
+            'title' => ['label' => $name],
+            'summary' => ['label' => $app['description'] ?? null],
+            'im:artist' => [
+                'label' => $app['artistName'] ?? $lockup['artistName'] ?? null,
+                'attributes' => ['href' => $app['artistViewUrl'] ?? $lockup['artistUrl'] ?? null],
+            ],
+            'category' => ['attributes' => [
+                'im:id' => $app['primaryGenreId'] ?? null,
+                'term' => $app['primaryGenreName'] ?? null,
+                'label' => $app['primaryGenreName'] ?? null,
+            ]],
+            'im:price' => ['attributes' => ['amount' => $app['price'] ?? null, 'currency' => $app['currency'] ?? null],
+                'label' => $app['formattedPrice'] ?? null],
+            'im:releaseDate' => ['label' => $app['releaseDate'] ?? $lockup['releaseDate'] ?? null],
+            'rights' => ['label' => $lockup['copyright'] ?? null],
+            'im:image' => $images,
+        ];
+    }
+
+    return [$url, $raw, ['entry' => $entries]];
+}
+
+function importAppleApps(PDO $db): int
+{
+    $chartError = null;
+    try {
+        [$url, $raw, $feed] = fetchAppleTop200();
+    } catch (RuntimeException | JsonException $error) {
+        $chartError = $error;
+        $url = 'https://itunes.apple.com/nl/rss/topfreeapplications/limit=100/json';
+        $context = stream_context_create(['http' => [
+            'timeout' => 15,
+            'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\n",
+        ]]);
+        $raw = @file_get_contents($url, false, $context);
+        if ($raw === false) {
+            throw new RuntimeException('Could not download the Apple RSS fallback.', 0, $error);
+        }
+        $feed = json_decode($raw, true, 512, JSON_THROW_ON_ERROR)['feed'] ?? null;
+    }
     if (!is_array($feed) || !isset($feed['entry']) || !is_array($feed['entry'])) {
         throw new RuntimeException('The Apple response does not contain feed.entry.');
     }
@@ -40,6 +125,16 @@ function importAppleApps(PDO $db): int
             "SELECT source_id FROM sources
              WHERE provider = 'apple' AND feed_name = 'top_free_apps' AND country_code = 'NL'"
         )->fetchColumn();
+        if ($chartError !== null) {
+            // Keep the last complete chart if the full source is temporarily unavailable.
+            $findFullChart = $db->prepare(
+                'SELECT 1 FROM trend_observations WHERE source_id = ? AND chart_rank = 200 LIMIT 1'
+            );
+            $findFullChart->execute([$sourceId]);
+            if ($findFullChart->fetchColumn()) {
+                throw $chartError;
+            }
+        }
 
         $snapshot = $db->prepare(
             'INSERT INTO feed_snapshots (source_id, fetched_at, feed_updated_at, raw_payload)
@@ -56,16 +151,22 @@ function importAppleApps(PDO $db): int
                 released_at, rights, preview_url, last_seen_at
              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(app_id) DO UPDATE SET
-                bundle_id = excluded.bundle_id, name = excluded.name,
-                title = excluded.title, description = excluded.description,
-                store_url = excluded.store_url, developer_name = excluded.developer_name,
-                developer_url = excluded.developer_url, category_id = excluded.category_id,
-                category_term = excluded.category_term, category_label = excluded.category_label,
-                category_url = excluded.category_url, price_amount = excluded.price_amount,
-                currency = excluded.currency, price_label = excluded.price_label,
-                released_at = excluded.released_at, rights = excluded.rights,
-                preview_url = excluded.preview_url, last_seen_at = excluded.last_seen_at'
+                bundle_id = COALESCE(excluded.bundle_id, apps.bundle_id), name = excluded.name,
+                title = excluded.title, description = COALESCE(excluded.description, apps.description),
+                store_url = excluded.store_url, developer_name = COALESCE(excluded.developer_name, apps.developer_name),
+                developer_url = COALESCE(excluded.developer_url, apps.developer_url),
+                category_id = COALESCE(excluded.category_id, apps.category_id),
+                category_term = COALESCE(excluded.category_term, apps.category_term),
+                category_label = COALESCE(excluded.category_label, apps.category_label),
+                category_url = COALESCE(excluded.category_url, apps.category_url),
+                price_amount = COALESCE(excluded.price_amount, apps.price_amount),
+                currency = COALESCE(excluded.currency, apps.currency),
+                price_label = COALESCE(excluded.price_label, apps.price_label),
+                released_at = COALESCE(excluded.released_at, apps.released_at),
+                rights = COALESCE(excluded.rights, apps.rights),
+                preview_url = COALESCE(excluded.preview_url, apps.preview_url), last_seen_at = excluded.last_seen_at'
         );
+        $findApp = $db->prepare('SELECT name, title, store_url FROM apps WHERE app_id = ?');
         $deleteImages = $db->prepare('DELETE FROM app_images WHERE app_id = ?');
         $saveImage = $db->prepare('INSERT INTO app_images (app_id, height, url) VALUES (?, ?, ?)');
         $saveItem = $db->prepare(
@@ -85,6 +186,13 @@ function importAppleApps(PDO $db): int
             $position++;
             $appId = (string) ($entry['id']['attributes']['im:id'] ?? '');
             $name = trim((string) ($entry['im:name']['label'] ?? ''));
+            if ($name === '' && $appId !== '' && $chartError === null) {
+                $findApp->execute([$appId]);
+                $saved = $findApp->fetch(PDO::FETCH_ASSOC);
+                $name = $saved['name'] ?? "App Store-ID $appId";
+                $entry['title']['label'] = $saved['title'] ?? $name;
+                $entry['id']['label'] = $saved['store_url'] ?? $entry['id']['label'];
+            }
             if ($appId === '' || $name === '') {
                 throw new RuntimeException('Apple entry is missing its app ID or name.');
             }
@@ -116,7 +224,9 @@ function importAppleApps(PDO $db): int
                 $entry['im:price']['label'] ?? null, $releasedAt,
                 $entry['rights']['label'] ?? null, $previewUrl, $fetchedAt,
             ]);
-            $deleteImages->execute([$appId]);
+            if ($chartError !== null || !empty($entry['im:image'])) {
+                $deleteImages->execute([$appId]);
+            }
             foreach ($entry['im:image'] ?? [] as $image) {
                 $saveImage->execute([$appId, (int) $image['attributes']['height'], $image['label']]);
             }
@@ -270,6 +380,12 @@ function importSteamPlayers(PDO $db, array $games = [
     570 => 'Dota 2',
     578080 => 'PUBG: BATTLEGROUNDS',
     252490 => 'Rust',
+    1172470 => 'Apex Legends',
+    230410 => 'Warframe',
+    440 => 'Team Fortress 2',
+    413150 => 'Stardew Valley',
+    238960 => 'Path of Exile',
+    550 => 'Left 4 Dead 2',
 ]): int {
     if ($games === []) {
         throw new InvalidArgumentException('Configure at least one Steam game.');
@@ -457,6 +573,14 @@ function importTrends(string $databasePath): array
             $results[$import] = ['source' => $source, 'count' => $import($db), 'error' => null];
         } catch (Throwable $error) {
             $results[$import] = ['source' => $source, 'count' => null, 'error' => $error->getMessage()];
+        }
+    }
+    if ($results['importAppleApps']['error'] === null && class_exists(DOMDocument::class)) {
+        require_once __DIR__ . '/includes/app-store-chat.php';
+        try {
+            refreshAppStoreChat($db);
+        } catch (Throwable $error) {
+            error_log('App Store-chatgegevens: ' . $error->getMessage());
         }
     }
     return $results;

@@ -45,6 +45,7 @@ foreach (($olderOnly ? $olderSearchGains : $websiteLeads) as $lead) {
                                                     <strong><?= h($domain['domain']) ?></strong>
                                                     <?php originIcon($domain['domain'], originFor(domain: $domain['domain'])); ?>
                                                     <?php renderChatBadge(domain: $domain['domain']); ?>
+                                                    <?php renderLoginBadge(domain: $domain['domain']); ?>
                                                 </div>
                                                 <?php if ($olderOnly): ?><p class="muted"><a href="<?= h($domain['source']) ?>">Online in <?= h(substr($domain['since'], 0, 4)) ?></a></p><?php endif; ?>
                                             </div>
@@ -88,7 +89,7 @@ foreach (($olderOnly ? $olderSearchGains : $websiteLeads) as $lead) {
                                                     <div class="origin-name">
                                                         <strong><?= h($lead['domain']) ?></strong>
                                                         <?php originIcon($lead['domain'], originFor(domain: $lead['domain'])); ?>
-                                                        <?php renderChatBadge(domain: $lead['domain']); ?>
+                                                        <?php renderChatBadge(domain: $lead['chat_domain']); ?>
                                                     </div>
                                                     <p class="muted"><?= h($lead['title']) ?> · <a href="<?= h($lead['source']) ?>">Online in <?= h(substr($lead['since'], 0, 4)) ?></a></p>
                                                 </div>
@@ -115,6 +116,7 @@ foreach (($olderOnly ? $olderSearchGains : $websiteLeads) as $lead) {
                                                     <strong><?= h($lead['domain']) ?></strong>
                                                     <?php originIcon($lead['domain'], originFor(domain: $lead['domain'])); ?>
                                                     <?php renderChatBadge(domain: $lead['domain']); ?>
+                                                    <?php renderLoginBadge(domain: $lead['domain']); ?>
                                                 </div>
                                                 <div class="muted">Gezocht op Google: <?= h($lead['title']) ?></div>
                                             </div>
