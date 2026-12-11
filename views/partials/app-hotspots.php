@@ -1,12 +1,12 @@
                 <section class="movers" id="climbs" aria-labelledby="app-hotspots-title">
                     <div class="feed-heading movers-heading">
                         <div>
-                            <p class="source-label">Nederlandse App Store · <?= $socialOnly ? 'Sociale apps in de top 100' : 'Top 100 gratis apps' ?></p>
+                            <p class="source-label">Nederlandse App Store · <?= $socialOnly ? "Sociale apps in de top $appRankLimit" : "Top $appRankLimit gratis apps" ?></p>
                             <h2 id="app-hotspots-title"><?= $olderOnly ? 'Stijgende apps' : 'Grootste stijgers' ?></h2>
                         </div>
                         <nav class="window-picker" aria-label="Vergelijkingsperiode">
                             <?php foreach (['24h' => '24 uur', '7d' => '7 dagen'] as $window => $label): ?>
-                                <a href="<?= h(dashboardUrl($window, $socialOnly, $olderOnly)) ?>#climbs"<?= $window === $comparisonWindow ? ' aria-current="true"' : '' ?>><?= h($label) ?></a>
+                                <a href="<?= h(dashboardUrl($window, $socialOnly, $olderOnly, $appRankLimit)) ?>#climbs"<?= $window === $comparisonWindow ? ' aria-current="true"' : '' ?>><?= h($label) ?></a>
                             <?php endforeach; ?>
                         </nav>
                     </div>
@@ -25,7 +25,7 @@
                         <?php foreach (
                             ($olderOnly ? ['climbs' => ['label' => null, 'items' => $shownClimbers]] : [
                                 'climbs' => ['label' => null, 'items' => $shownClimbers],
-                                'entries' => ['label' => 'Nieuw in de top 100', 'items' => $chartEntries],
+                                'entries' => ['label' => "Nieuw in de top $appRankLimit", 'items' => $chartEntries],
                                 'legacy' => ['label' => 'Stijgende apps uit 2009 of ouder', 'items' => $legacyRisingApps],
                                 'releases' => ['label' => 'Uitgebracht in de afgelopen 30 dagen', 'items' => $recentReleases],
                             ]) as $kind => ['label' => $label, 'items' => $items]
@@ -60,8 +60,13 @@
                                                     <summary>Recente posities</summary>
                                                     <dl>
                                                         <?php foreach ($chartHistory as $chart): ?>
+                                                            <?php $rank = $chart['ranks'][$app['item_id']] ?? null; ?>
                                                             <dt><?= h(dutchDate($chart['at'])) ?></dt>
-                                                            <dd><?= isset($chart['ranks'][$app['item_id']]) ? '#' . h($chart['ranks'][$app['item_id']]) : 'Buiten de top 100' ?></dd>
+                                                            <dd><?= h(match (true) {
+                                                                $rank !== null && $rank <= $appRankLimit => "#$rank",
+                                                                $rank !== null || $chart['coverage'] >= $appRankLimit => "Buiten de top $appRankLimit",
+                                                                default => 'Geen positie opgeslagen',
+                                                            }) ?></dd>
                                                         <?php endforeach; ?>
                                                     </dl>
                                                 </details>

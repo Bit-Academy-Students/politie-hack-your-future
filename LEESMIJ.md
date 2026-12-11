@@ -107,7 +107,9 @@ voor imports.
 
 ### Apple App Store
 
-Bron: [Nederlandse top 100 gratis apps](https://itunes.apple.com/nl/rss/topfreeapplications/limit=100/json).
+Bron: Apple's Nederlandse ranglijst voor gratis iPhone-apps. De import haalt
+de eerste 200 posities op en gebruikt [Apple RSS](https://itunes.apple.com/nl/rss/topfreeapplications/limit=100/json)
+als terugval zolang er nog geen volledige top 200 is opgeslagen.
 
 De functie `importAppleApps(PDO $db)` slaat appgegevens, iconen en chartposities
 op. Het App Store-ID identificeert een app. De positie in de feed wordt opgeslagen
@@ -158,7 +160,7 @@ volstaat. Zonder token verwerkt het script de andere bronnen zoals gebruikelijk.
 
 `index.php` toont:
 
-- App Store-stijgers en apps die in de laatste 30 dagen zijn uitgebracht en in de top 100 staan.
+- App Store-stijgers en recente releases binnen de gekozen top 100 of top 200.
 - Uitklapbare recente posities uit maximaal vijf verschillende chartupdates in zeven dagen.
 - De Nederlandse Cloudflare Radar-ranglijst zodra er een snapshot is opgeslagen.
 - Websitezoekopdrachten uit Google Trends, op basis van domeinen, volledige URL’s of bekende platformnamen.

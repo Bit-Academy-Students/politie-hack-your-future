@@ -29,7 +29,7 @@
                 $isApple = $source['provider'] === 'apple';
                 $isGoogle = $source['provider'] === 'google_trends';
                 $heading = match ($source['provider']) {
-                    'apple' => $socialOnly ? 'App Store · Sociale apps in de top 100' : 'App Store · Top 100 gratis apps',
+                    'apple' => $socialOnly ? "App Store · Sociale apps in de top $appRankLimit" : "App Store · Top $appRankLimit gratis apps",
                     'google_trends' => $socialOnly ? 'Google Trends · Sociale media' : 'Google Trends · Opkomende zoekopdrachten',
                     'steam' => 'Steam · Geselecteerde games',
                     default => $source['feed_name'],

@@ -11,6 +11,7 @@ $risingApps = $legacyRisingApps = $chartEntries = $recentReleases = $websiteLead
 $olderSearchGains = $olderSteamGains = [];
 $searchBaseline = $steamBaseline = $steamSnapshot = null;
 $chartHistory = [];
+$appChartCoverage = 0;
 try {
     if (!is_file($databasePath)) {
         throw new RuntimeException('Het SQLite-bestand is niet gevonden.');
@@ -129,9 +130,16 @@ try {
         }
         $rows = [];
         $articles = [];
+        $isDutchAppChart = $source['country_code'] === 'NL' && $source['provider'] === 'apple'
+            && $source['feed_name'] === 'top_free_apps';
         if ($snapshot !== false) {
             $findRows->execute([$snapshot['snapshot_id']]);
             $rows = $findRows->fetchAll();
+            if ($isDutchAppChart) {
+                $appChartCoverage = max(array_column($rows, 'chart_rank') ?: [0]) ?? 0;
+                $rows = array_filter($rows, static fn(array $app): bool =>
+                    $app['chart_rank'] !== null && $app['chart_rank'] <= $appRankLimit);
+            }
             if ($socialOnly && $source['provider'] === 'apple') {
                 $rows = array_filter($rows, 'isSocialApp');
             }
@@ -153,10 +161,7 @@ try {
                 $articles[$article['observation_id']][] = $article;
             }
 
-            if (
-                $source['country_code'] === 'NL' && $source['provider'] === 'apple'
-                && $source['feed_name'] === 'top_free_apps'
-            ) {
+            if ($isDutchAppChart) {
                 $appSnapshot = $snapshot;
                 $latest = strtotime($snapshot['fetched_at'] . ' UTC');
                 $releaseCutoff = gmdate('Y-m-d H:i:s', $latest - 30 * 86400);
@@ -171,9 +176,11 @@ try {
                 ]);
                 foreach (array_reverse($findChartHistory->fetchAll()) as $sample) {
                     $findRanks->execute([$sample['snapshot_id']]);
+                    $ranks = $findRanks->fetchAll(PDO::FETCH_KEY_PAIR);
                     $chartHistory[] = [
                         'at' => $sample['feed_updated_at'] ?? $sample['fetched_at'],
-                        'ranks' => $findRanks->fetchAll(PDO::FETCH_KEY_PAIR)
+                        'ranks' => $ranks,
+                        'coverage' => max($ranks ?: [0]),
                     ];
                 }
                 $findBaseline->execute([
@@ -187,13 +194,13 @@ try {
                 if ($appBaseline !== null) {
                     $findRanks->execute([$appBaseline['snapshot_id']]);
                     $previousRanks = $findRanks->fetchAll(PDO::FETCH_KEY_PAIR);
+                    $previousCoverage = max($previousRanks ?: [0]);
                     foreach ($rows as $row) {
-                        if ($row['chart_rank'] === null) {
-                            continue;
-                        }
                         $previousRank = $previousRanks[$row['item_id']] ?? null;
-                        if ($previousRank === null) {
-                            $chartEntries[] = $row;
+                        if ($previousRank === null || $previousRank > $appRankLimit) {
+                            if ($previousRank !== null || $previousCoverage >= $appRankLimit) {
+                                $chartEntries[] = $row;
+                            }
                         } elseif ($previousRank > $row['chart_rank']) {
                             $row['previous_rank'] = $previousRank;
                             $row['gain'] = $previousRank - $row['chart_rank'];

@@ -20,6 +20,12 @@ const STEAM_RELEASES = [
     'steam:570' => ['2013-07-09', 'https://store.steampowered.com/app/570/'],
     'steam:578080' => ['2017-12-21', 'https://store.steampowered.com/app/578080/'],
     'steam:252490' => ['2018-02-08', 'https://store.steampowered.com/app/252490/'],
+    'steam:1172470' => ['2020-11-04', 'https://store.steampowered.com/app/1172470/'],
+    'steam:230410' => ['2013-03-25', 'https://store.steampowered.com/app/230410/'],
+    'steam:440' => ['2007-10-10', 'https://store.steampowered.com/app/440/'],
+    'steam:413150' => ['2016-02-26', 'https://store.steampowered.com/app/413150/'],
+    'steam:238960' => ['2013-10-23', 'https://store.steampowered.com/app/238960/'],
+    'steam:550' => ['2009-11-16', 'https://store.steampowered.com/app/550/?cc=us'],
     // Steam behoudt voor app-ID 730 de datum van voorganger CS:GO.
     'steam:730' => ['2023-09-27', 'https://store.steampowered.com/oldnews/?appids=730&enddate=1696143600&feed=steam_community_announcements'],
 ];
