@@ -75,8 +75,10 @@
                 </p>
             <?php endif; ?>
             <details class="chat-legend muted">
-                <summary>Uitleg bij chat-icoontjes</summary>
-                <p>Een klikbaar chaticoontje opent de bron. Een vraagteken betekent dat de App Store of appbeschrijving op chat wijst. Zonder icoon is de chatfunctie onbekend.</p>
+                <summary>Uitleg bij de iconen</summary>
+                <p>Het i-icoon toont het land van herkomst van de organisatie. Is dat onbekend, dan zie je waar de aanbieder volgens de App Store gevestigd is. Dat kan een ander land zijn.</p>
+                <p>Het poppetje met een plusje verschijnt als de appbeschrijving inloggen of registreren vermeldt, of als de website daar een knop, link of formulier voor toont. Zonder icoon is dit onbekend.</p>
+                <p>Een klikbaar chaticoontje opent de bron. Een vraagteken betekent dat de App Store, appbeschrijving of website op chat wijst. Zonder icoon is de chatfunctie onbekend.</p>
             </details>
             <?php if ($olderOnly): ?>
                 <p class="muted older-note">Uitgebracht of online vóór <?= h(dutchDate($ageCutoff, false)) ?>. Elke bron heeft een eigen ranglijst.</p>

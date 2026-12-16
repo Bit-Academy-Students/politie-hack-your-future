@@ -144,40 +144,50 @@ function websiteSearchDomain(string $query): ?string
     return normalizeWebsiteHost($url['host']);
 }
 
+function capabilityClauses(?string $description): array
+{
+    $text = html_entity_decode(strip_tags($description ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = preg_replace('/[\p{Z}\t]+/u', ' ', mb_strtolower($text, 'UTF-8')) ?? '';
+    return preg_split('/[.!?;,\r\n•]+|\b(?:maar|but|however)\b/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+}
+
 function appDescriptionSuggestsChat(?string $description): bool
 {
-    $text = mb_strtolower($description ?? '', 'UTF-8');
-    $sentences = preg_split('/(?<=[.!?])\s+|\R+/u', $text) ?: [];
-    $communication = '(?:chat(?:s|ten)?|messag(?:e|es|ing)|berichten)';
-    $people = '(?:friends?|other users|other players|other members|followers|each other|vrienden|andere gebruikers|andere spelers|andere leden|volgers|elkaar)';
-
-    foreach ($sentences as $sentence) {
-        if (preg_match('/\b(?:chatbots?|ai|kunstmatige intelligentie|automated|automatisch|support|customer service|klantenservice|helpdesk)\b/u', $sentence)
-            || preg_match('/\b(?:geen|zonder|niet|no|not|without|disables?)\b.{0,45}\b(?:chat\w*|messag\w*|berichten|priv[eé]berichten)\b/u', $sentence)
-            || preg_match('/\b(?:chat\w*|messag\w*|berichten)\b.{0,30}\b(?:unavailable|not supported|not available|niet beschikbaar|uitgeschakeld)\b/u', $sentence)) {
+    $people = '(?:friends?|users?|players?|members?|followers?|contacts?|teammates?|matches|each other|people|strangers|vriend(?:en|innen)?|gebruikers|spelers|leden|volgers|contacten|teamgenoten|elkaar|mensen|onbekenden|kopers|verkopers|buyers|sellers)';
+    $channel = '(?:(?:video|spraak|voice|text|tekst|groeps?|group|priv[eé]|private|live)[ -]?)?chat(?:s|ten|ting|rooms?|groepen|functie)?|messag(?:e|es|ing)|(?:priv[eé][ -]?)?bericht(?:en|jes?)?|dms?';
+    foreach (capabilityClauses($description) as $text) {
+        if (preg_match('/\b(?:chatbots?|bots?|ai|artificial intelligence|kunstmatige intelligentie|automated|automatisch|support|customer (?:service|care)|klantenservice|klantenondersteuning|helpdesk|medewerkers?|assistent|assistant|npc[s]?|virtual characters?|message notifications?|push notifications?|pushberichten|via sociale media|using the texts in)\b/u', $text)
+            || preg_match('/\b(?:geen|zonder|niet|no|not|without|cannot|can[’\x27]t|disables?|disabled|block|blokkeer)\b.{0,45}\b(?:' . $channel . ')\b/u', $text)
+            || preg_match('/\b(?:' . $channel . ')\b.{0,35}\b(?:unavailable|disabled|not (?:supported|available|possible)|niet (?:beschikbaar|mogelijk|ondersteund)|uitgeschakeld|ontbreekt)\b/u', $text)) {
             continue;
         }
-        if (preg_match('/\b(?:direct (?:messages?|messaging)|directe berichten|priv[eé]berichten?|private messages?|group chats?|groepschats?)\b/u', $sentence)
-            || preg_match('/\b' . $communication . '\b.{0,45}\b' . $people . '\b/u', $sentence)) {
+        if (preg_match('/\b(?:direct (?:messages?|messaging)|directe berichten|priv[eé][ -]?berichten?|private (?:messages?|messaging)|instant messaging|dms|(?:group|groeps|private|priv[eé]|in-game|team|party)[ -]?chats?|chatgroepen|chatrooms?)\b/u', $text)
+            || preg_match('/\b(?:chat(?:s|ten|ting)?|messaging)\s+(?:1[-: ](?:on[- ]|op[- ])?1|one.on.one|[ée]{2}n.op.[ée]{2}n)\b|\b(?:one.on.one|1.on.1|1.op.1|1:1|1-1|[ée]{2}n.op.[ée]{2}n) chats?\b/u', $text)
+            || preg_match('/\b(?:' . $channel . ')\b.{0,48}\b' . $people . '\b/u', $text)
+            || preg_match('/\b' . $people . '\b.{0,40}\b(?:' . $channel . ')\b/u', $text)
+            || preg_match('/\b(?:exchange messages|send (?:a )?dm|berichten uitwisselen|stuur (?:een )?dm)\b/u', $text)) {
             return true;
         }
     }
     return false;
 }
 
-function renderChatBadge(?string $appId = null, ?string $description = null, ?string $domain = null, ?string $appleChatSource = null): void
+function renderChatBadge(?string $appId = null, ?string $description = null, ?string $domain = null, ?string $appleChatSource = null, array $websiteChats = []): void
 {
     $directory = chatDirectory();
     $evidence = $domain === null
         ? ($directory['apps'][$appId ?? ''] ?? null)
         : ($directory['domains'][normalizeWebsiteHost($domain) ?? ''] ?? null);
     $appleSource = $evidence === null && $domain === null ? webUrl($appleChatSource) : null;
-    if ($evidence === null && $appleSource === null && ($domain !== null || !appDescriptionSuggestsChat($description))) {
+    if ($evidence === null && $appleSource === null && ($domain !== null
+        ? !isset($websiteChats[normalizeWebsiteHost($domain) ?? ''])
+        : !appDescriptionSuggestsChat($description))) {
         return;
     }
 
     $label = match (true) {
         $appleSource !== null => 'App Store vermeldt berichten en chatten. Dit kan ook openbare interactie zijn.',
+        $evidence === null && $domain !== null => 'Mogelijke chat tussen gebruikers volgens de website',
         $evidence === null => 'Mogelijke chat tussen gebruikers volgens de appbeschrijving',
         $evidence['live'] => 'Livechat bij streams. Bekijk de bron.',
         default => 'Chat tussen gebruikers bevestigd. Bekijk de bron.',
@@ -201,43 +211,40 @@ function renderChatBadge(?string $appId = null, ?string $description = null, ?st
 
 function appDescriptionSuggestsLogin(?string $description): bool
 {
-    $text = mb_strtolower($description ?? '', 'UTF-8');
-    if ($text === '') {
-        return false;
-    }
-
-    $terms = [
-        'login', 'log in', 'sign in', 'sign-in', 'signin',
-        'inloggen', 'inlogpagina', 'aanmelden', 'account vereist',
-        'account nodig', 'create account', 'maak een account',
-    ];
-    foreach ($terms as $term) {
-        if (mb_stripos($text, $term, 0, 'UTF-8') !== false) {
+    $login = 'log[ -]?in|sign[ -]?(?:in|up)|inloggen|inlogt|inlogpagina|aanmelden|registreren(?=\s*(?:$|[—:!]|met\b|en\b|bij\b|voor\b|via\b))|log (?:je |u |nu |veilig |direct |eenvoudig )*in|meld (?:je|u) (?:nu |gratis )?aan|registreer (?:je|u)(?=\s*(?:$|gratis\b|nu\b|met\b|voor\b|bij\b|via\b|als\b|en\b))';
+    $account = 'account|registration|registratie|' . $login;
+    foreach (capabilityClauses($description) as $text) {
+        if (preg_match('/\b(?:geen|zonder|niet|no|without|never|skip|cannot|do not need to)\s+(?:(?:een|nieuw|an?|new|need to|te|verplichte?|required|any|having to) )*(?:' . $account . ')\b/u', $text)
+            || preg_match('/\b(?:' . $account . ')\s+(?:(?:is|are) )?(?:not required|not necessary|not needed|niet nodig|niet vereist|niet verplicht|niet mogelijk|niet beschikbaar)\b/u', $text)
+            || preg_match('/\b(?:newsletter|nieuwsbrief|mailing list|wachtlijst|waitlist|webinar|evenement|event|workshop|wedstrijd|cursus|les|register (?:a |your )?(?:device|product)|meld (?:je|u) aan voor (?:updates|meldingen|pushberichten|notificaties))\b/u', $text)) {
+            continue;
+        }
+        if (preg_match('/\b(?:' . $login . '|registratie vereist|aan te melden bij|in te loggen|account aan te maken)\b/u', $text)
+            || preg_match('/\b(?:maak (?:eenvoudig |nu |gratis )?(?:een|je|jouw|uw) (?:gratis |persoonlijk |nieuw )?account|account (?:aanmaken|maken|vereist|nodig|required)|toegang tot (?:je|jouw|uw) (?:persoonlijke )?account)\b/u', $text)
+            || preg_match('/\b(?:(?:create|set up|open) (?:an? |your )?(?:free |new |personal )?account|register (?:for|with|an account|now)|access your account|continue with (?:google|apple|facebook|email)|(?:ga verder|doorgaan) met (?:google|apple|facebook|e-?mail))\b/u', $text)) {
             return true;
         }
     }
     return false;
 }
 
-function renderLoginBadge(?string $appId = null, ?string $description = null, ?string $domain = null): void
+function renderLoginBadge(?string $description = null, ?string $domain = null, array $websiteLogins = []): void
 {
-    $loginDomains = [
-        'discord.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'reddit.com',
-        'snapchat.com', 'telegram.org', 'threads.com', 'threads.net', 'tiktok.com',
-        'twitch.tv', 'x.com', 'twitter.com', 'whatsapp.com',
-    ];
-    $host = preg_replace('/\Awww\./', '', strtolower(rtrim($domain ?? '', '.')));
-
-    if (!appDescriptionSuggestsLogin($description) && !in_array($host, $loginDomains, true)) {
+    if ($domain !== null) {
+        if (!isset($websiteLogins[normalizeWebsiteHost($domain) ?? ''])) {
+            return;
+        }
+        $label = 'De website toont aanwijzingen voor inloggen of registreren';
+    } elseif (appDescriptionSuggestsLogin($description)) {
+        $label = 'Appbeschrijving vermeldt registreren of inloggen';
+    } else {
         return;
     }
 
-    $label = 'Inlogpagina of account aanwezig';
     $svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
         . ' stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true" focusable="false">'
-        . '<circle cx="12" cy="8" r="3"></circle>'
-        . '<path d="M5.5 20v-1.5A6.5 6.5 0 0 1 12 12a6.5 6.5 0 0 1 6.5 6.5V20"></path>'
-        . '<path d="M17 5.5v5M14.5 8h5"></path></svg>';
+        . '<circle cx="9" cy="7" r="4"></circle>'
+        . '<path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M19 6v6m-3-3h6"></path></svg>';
     echo '<span class="login-capability" role="img" title="' . h($label) . '"'
         . ' aria-label="' . h($label) . '">' . $svg . '</span>';
 }

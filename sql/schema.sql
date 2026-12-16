@@ -118,9 +118,24 @@ CREATE INDEX IF NOT EXISTS idx_observations_item
 CREATE INDEX IF NOT EXISTS idx_source_items_app
     ON source_items(app_id);
 
+CREATE TABLE IF NOT EXISTS app_store_origins (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
+    developer_url TEXT,
+    source_url TEXT NOT NULL,
+    country TEXT,
+    checked_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_store_chat (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
     source_url TEXT,
+    checked_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS website_logins (
+    domain TEXT PRIMARY KEY NOT NULL,
+    has_login INTEGER CHECK (has_login IN (0, 1)),
+    has_chat INTEGER CHECK (has_chat IN (0, 1)),
     checked_at TEXT NOT NULL
 );
 

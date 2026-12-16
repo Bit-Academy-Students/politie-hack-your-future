@@ -6,6 +6,9 @@ $error = null;
 $totals = [];
 $feeds = [];
 $appleChatSources = [];
+$websiteLogins = [];
+$websiteChats = [];
+$providerOrigins = [];
 $appSnapshot = $appBaseline = $searchSnapshot = $radarSnapshot = null;
 $risingApps = $legacyRisingApps = $chartEntries = $recentReleases = $websiteLeads = $radarDomains = [];
 $olderSearchGains = $olderSteamGains = [];
@@ -22,11 +25,23 @@ try {
     ]);
     $db->exec('PRAGMA query_only = ON'); // This page only reads the database.
     $db->exec('PRAGMA busy_timeout = 5000');
-    $db->beginTransaction(); // Read all panels from a consistent database view.
+    $db->beginTransaction();
+    $providerOrigins = loadProviderOrigins($db); // Read all panels from a consistent database view.
 
     if ($db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_store_chat'")->fetchColumn()) {
         $appleChatSources = $db->query(
             'SELECT app_id, source_url FROM app_store_chat WHERE source_url IS NOT NULL AND checked_at >= datetime(\'now\', \'-30 days\')'
+        )->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    if ($db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'website_logins'")->fetchColumn()) {
+        if (in_array('has_chat', $db->query('PRAGMA table_info(website_logins)')->fetchAll(PDO::FETCH_COLUMN, 1), true)) {
+            $websiteChats = $db->query(
+                "SELECT domain, checked_at FROM website_logins WHERE has_chat = 1 AND checked_at >= datetime('now', '-7 days')"
+            )->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+        $websiteLogins = $db->query(
+            "SELECT domain, checked_at FROM website_logins WHERE has_login = 1 AND checked_at >= datetime('now', '-7 days')"
         )->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 

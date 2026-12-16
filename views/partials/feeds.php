@@ -77,8 +77,9 @@
                                             <td>
                                                 <div class="origin-name">
                                                     <?php if ($url !== null): ?><a href="<?= h($url) ?>" target="_blank" rel="noopener noreferrer"><?= h($row['title']) ?></a><?php else: ?><span><?= h($row['title']) ?></span><?php endif; ?>
-                                                    <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'])); ?>
+                                                    <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'], providers: $providerOrigins)); ?>
                                                     <?php renderChatBadge($row['app_id'], $row['app_description'], appleChatSource: $appleChatSources[$row['app_id']] ?? null); ?>
+                                                    <?php renderLoginBadge($row['app_description']); ?>
                                                 </div>
                                             </td>
                                             <td><?= h($row['developer_name'] ?? '—') ?></td>
@@ -99,9 +100,9 @@
                                         <div class="origin-name">
                                             <h3><?= h($row['title']) ?></h3>
                                             <?php if ($row['app_id'] !== null || $domain !== null): ?>
-                                                <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'], $domain)); ?>
-                                                <?php renderChatBadge($row['app_id'], $row['app_description'], $domain); ?>
-                                                <?php renderLoginBadge($row['app_id'], $row['app_description'], $domain); ?>
+                                                <?php originIcon($row['title'], originFor($row['app_id'], $row['developer_url'], $domain, $providerOrigins)); ?>
+                                                <?php renderChatBadge($row['app_id'], $row['app_description'], $domain, websiteChats: $websiteChats); ?>
+                                                <?php renderLoginBadge($row['app_description'], $domain, $websiteLogins); ?>
                                             <?php endif; ?>
                                         </div>
                                         <?php if ($isGoogle): ?><span class="badge"><?= h($row['traffic_label'] ?? 'Zoekvolume onbekend') ?></span><?php endif; ?>
