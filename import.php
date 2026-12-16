@@ -583,6 +583,14 @@ function importTrends(string $databasePath): array
             error_log('App Store-chatgegevens: ' . $error->getMessage());
         }
     }
+    if (class_exists(DOMDocument::class)) {
+        try {
+            require_once __DIR__ . '/includes/website-logins.php';
+            refreshWebsiteLogins($db);
+        } catch (Throwable $error) {
+            error_log('Accounticonen voor websites: ' . $error->getMessage());
+        }
+    }
     return $results;
 }
 

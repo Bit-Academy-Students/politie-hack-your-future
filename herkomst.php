@@ -68,7 +68,27 @@ const ORIGIN_COMPANIES = [
     ['Home Office', 'Verenigd Koninkrijk', 'https://www.gov.uk/government/news/uk-enforces-digital-permission-to-travel', ['1478906988'], ['gov.uk']],
 ];
 
-function originFor(?string $appId = null, ?string $developerUrl = null, ?string $domain = null): ?array
+function loadProviderOrigins(PDO $db): array
+{
+    if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_store_origins'")->fetchColumn()) {
+        return [];
+    }
+    $origins = [];
+    foreach ($db->query(
+        "SELECT a.app_id, a.developer_name, p.country, p.source_url
+         FROM app_store_origins p JOIN apps a USING (app_id)
+         WHERE p.country IS NOT NULL AND p.developer_url IS a.developer_url
+           AND p.checked_at >= datetime('now', '-90 days')"
+    ) as $row) {
+        $origins[$row['app_id']] = [
+            'company' => $row['developer_name'] ?: 'App Store-aanbieder',
+            'country' => $row['country'], 'source' => $row['source_url'], 'provider' => true,
+        ];
+    }
+    return $origins;
+}
+
+function originFor(?string $appId = null, ?string $developerUrl = null, ?string $domain = null, array $providers = []): ?array
 {
     static $appOrigins = [], $developerOrigins = [], $domainOrigins = [];
     if ($domainOrigins === []) {
@@ -92,7 +112,12 @@ function originFor(?string $appId = null, ?string $developerUrl = null, ?string 
     }
     if ($developerUrl !== null && parse_url($developerUrl, PHP_URL_HOST) === 'apps.apple.com'
         && preg_match('~/id([0-9]+)$~', (string) parse_url($developerUrl, PHP_URL_PATH), $match)) {
-        return $developerOrigins[$match[1]] ?? null;
+        if (isset($developerOrigins[$match[1]])) {
+            return $developerOrigins[$match[1]];
+        }
+    }
+    if ($appId !== null && isset($providers[$appId])) {
+        return $providers[$appId];
     }
     $host = strtolower(rtrim($domain ?? '', '.'));
     if (!preg_match('/\A(?:[a-z0-9-]+\.)+[a-z]{2,63}\z/', $host)) {
@@ -109,7 +134,7 @@ function originFor(?string $appId = null, ?string $developerUrl = null, ?string 
 
 function originIcon(string $name, ?array $origin): void
 {
-    $title = 'Land van herkomst';
+    $title = !empty($origin['provider']) ? 'Vestigingsland aanbieder (App Store)' : 'Land van herkomst';
     $detail = $origin === null ? 'Onbekend' : $origin['country'] . ' · ' . $origin['company'];
     $escape = static fn(string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     ?>
