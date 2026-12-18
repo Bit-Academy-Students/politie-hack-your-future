@@ -73,11 +73,11 @@ function refreshAppStoreChat(PDO $db): void
         'INSERT INTO app_store_chat (app_id, source_url, checked_at) VALUES (?, ?, ?)
          ON CONFLICT(app_id) DO UPDATE SET source_url = excluded.source_url, checked_at = excluded.checked_at'
     );
-    $context = stream_context_create(['http' => [
+    $options = [
         'timeout' => 2,
         'follow_location' => 0,
         'header' => "Accept: text/html\r\nAccept-Language: nl-NL\r\n",
-    ]]);
+    ];
     $deadline = microtime(true) + 8;
     foreach (array_slice($queue, 0, 24) as $app) {
         if (microtime(true) >= $deadline) {
@@ -91,7 +91,7 @@ function refreshAppStoreChat(PDO $db): void
         }
         $url = 'https://apps.apple.com' . $path;
         try {
-            $html = downloadTrendSource($url, $context, 3_000_000);
+            $html = downloadTrendSource($url, $options, 3_000_000);
         } catch (TrendDownloadError $error) {
             continue;
         }

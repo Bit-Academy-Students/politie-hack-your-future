@@ -9,11 +9,11 @@ require_once __DIR__ . '/includes/trend-download.php';
 function fetchAppleTop200(): array
 {
     $url = 'https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?cc=nl&genreId=36&l=nl&popId=27';
-    $context = stream_context_create(['http' => [
+    $options = [
         'timeout' => 15,
         'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\nX-Apple-Store-Front: 143452,29\r\n",
-    ]]);
-    $raw = downloadTrendSource($url, $context);
+    ];
+    $raw = downloadTrendSource($url, $options);
 
     $chart = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     $ids = $chart['pageData']['segmentedControl']['segments'][0]['pageData']['selectedChart']['adamIds'] ?? null;
@@ -31,7 +31,7 @@ function fetchAppleTop200(): array
     }
 
     $lookupUrl = 'https://itunes.apple.com/lookup?country=nl&entity=software&id=' . implode(',', $ids);
-    $lookupRaw = downloadTrendSource($lookupUrl, $context);
+    $lookupRaw = downloadTrendSource($lookupUrl, $options);
     $lookup = json_decode($lookupRaw, true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($lookup['results'] ?? null)) {
         throw new RuntimeException('The Dutch Apple lookup did not return app metadata.');
@@ -88,11 +88,11 @@ function importAppleApps(PDO $db): int
     } catch (RuntimeException | JsonException $error) {
         $chartError = $error;
         $url = 'https://itunes.apple.com/nl/rss/topfreeapplications/limit=100/json';
-        $context = stream_context_create(['http' => [
+        $options = [
             'timeout' => 15,
             'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\n",
-        ]]);
-        $raw = downloadTrendSource($url, $context);
+        ];
+        $raw = downloadTrendSource($url, $options);
         $feed = json_decode($raw, true, 512, JSON_THROW_ON_ERROR)['feed'] ?? null;
     }
     if (!is_array($feed) || !isset($feed['entry']) || !is_array($feed['entry'])) {
@@ -243,11 +243,11 @@ function importAppleApps(PDO $db): int
 function importGoogleTrends(PDO $db): int
 {
     $url = 'https://trends.google.com/trending/rss?geo=NL';
-    $context = stream_context_create(['http' => [
+    $options = [
         'timeout' => 30,
         'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/rss+xml, application/xml\r\n",
-    ]]);
-    $raw = downloadTrendSource($url, $context);
+    ];
+    $raw = downloadTrendSource($url, $options);
     $previousErrors = libxml_use_internal_errors(true);
     $xml = simplexml_load_string($raw, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
     libxml_clear_errors();
@@ -380,10 +380,10 @@ function importSteamPlayers(PDO $db, array $games = [
         throw new InvalidArgumentException('Configure at least one Steam game.');
     }
     $endpoint = 'https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/';
-    $context = stream_context_create(['http' => [
+    $options = [
         'timeout' => 15,
         'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\n",
-    ]]);
+    ];
 
     // Fetch all selected games before starting the database transaction.
     // A failed game prevents a partial Steam snapshot from replacing the last complete one.
@@ -395,7 +395,7 @@ function importSteamPlayers(PDO $db, array $games = [
             throw new InvalidArgumentException('Steam games must map positive app IDs to game names.');
         }
         $url = $endpoint . '?appid=' . rawurlencode($steamId);
-        $raw = downloadTrendSource($url, $context);
+        $raw = downloadTrendSource($url, $options);
         $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         $response = $data['response'] ?? [];
         if (($response['result'] ?? null) !== 1 || !isset($response['player_count'])
@@ -480,12 +480,12 @@ function importCloudflareRadar(PDO $db): int
     }
 
     $url = 'https://api.cloudflare.com/client/v4/radar/ranking/top?location=NL&rankingType=TRENDING_RISE&limit=10';
-    $context = stream_context_create(['http' => [
+    $options = [
         'timeout' => 20,
         'follow_location' => 0,
         'header' => "Accept: application/json\r\nAuthorization: Bearer {$token}\r\n",
-    ]]);
-    $raw = downloadTrendSource($url, $context);
+    ];
+    $raw = downloadTrendSource($url, $options);
     $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     $domains = $data['result']['top_0'] ?? null;
     if (($data['success'] ?? null) !== true || !is_array($domains) || !array_is_list($domains)) {
