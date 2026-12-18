@@ -4,46 +4,269 @@ declare(strict_types=1);
 // Only for the importer's fixed HTTPS sources. Website discovery uses separate address checks.
 final class TrendDownloadError extends RuntimeException {}
 
+
 function downloadTrendSource(string $url, array $options, ?int $limit = null): string
 {
-    // Shared hosting can disable individual functions even when the extension is loaded.
     $missing = array_filter(
         ['curl_init', 'curl_setopt_array', 'curl_exec', 'curl_getinfo', 'curl_errno', 'curl_error'],
         static fn(string $fn): bool => !function_exists($fn)
     );
-    $streams = ini_get('allow_url_fopen') && function_exists('stream_context_create')
-        && function_exists('file_get_contents') && function_exists('stream_get_wrappers')
+
+    $streams = (bool) ini_get('allow_url_fopen')
+        && function_exists('stream_context_create')
+        && function_exists('file_get_contents')
+        && function_exists('stream_get_wrappers')
         && in_array('https', stream_get_wrappers(), true);
+
     if (!$missing) {
         try {
             return downloadTrendCurl($url, $options, $limit);
         } catch (TrendDownloadError $error) {
-            // Never resend an HTTP rejection, rate limit or timed-out request.
+            // Only retry transport-related failures, not HTTP rejections or timeouts.
             if (!$streams || !in_array($error->getCode(), [-60, -77, -2], true)) {
                 throw $error;
             }
         } catch (Error $error) {
             if (!$streams) {
-                throw $error;
+                error_log('Trendimport cURL: ' . $error->getMessage());
+            } else {
+                error_log('Trendimport cURL: ' . $error->getMessage());
             }
-            error_log('Trendimport cURL: ' . $error->getMessage());
         }
     }
-    if (!$streams) {
-        $reason = !function_exists('curl_init') ? 'cURL' : reset($missing);
-        throw new TrendDownloadError("HTTPS streams unavailable, missing $reason", -1);
+
+    if ($streams) {
+        $context = stream_context_create(['http' => $options]);
+        $host = parse_url($url, PHP_URL_HOST);
+
+        error_clear_last();
+        $body = @file_get_contents($url, false, $context, 0, $limit);
+
+        if ($body !== false) {
+            return $body;
+        }
+
+        $reason = error_get_last()['message'] ?? 'HTTPS request failed';
+        throw new TrendDownloadError("$host: $reason", 0);
     }
 
-    $context = stream_context_create(['http' => $options]);
-    $host = parse_url($url, PHP_URL_HOST);
-    error_clear_last();
-    $body = @file_get_contents($url, false, $context, 0, $limit);
-    if ($body === false) {
-        $reason = error_get_last()['message'] ?? 'HTTPS request failed';
-        $code = preg_match('~HTTP/\S+ (\d{3})~', $reason, $match) ? (int) $match[1] : 0;
-        throw new TrendDownloadError("$host " . substr($reason, strrpos($reason, '): ') ?: 0, 240), $code);
+    // Final fallback: HTTPS over a verified TLS socket.
+    return downloadTrendSocket($url, $options, $limit);
+}
+
+function downloadTrendSocket(string $url, array $options, ?int $limit): string
+{
+    $timeout = max(1, (int) ($options['timeout'] ?? 15));
+    $maxRedirects = 3;
+
+    for ($redirect = 0; $redirect <= $maxRedirects; $redirect++) {
+        $parts = parse_url($url);
+
+        if (
+            !is_array($parts)
+            || strtolower($parts['scheme'] ?? '') !== 'https'
+            || empty($parts['host'])
+        ) {
+            throw new TrendDownloadError('Invalid HTTPS source URL', -1);
+        }
+
+        $host = $parts['host'];
+        $port = (int) ($parts['port'] ?? 443);
+        $path = $parts['path'] ?? '/';
+
+        if (isset($parts['query'])) {
+            $path .= '?' . $parts['query'];
+        }
+
+        $sslContext = stream_context_create([
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'peer_name' => $host,
+                'SNI_enabled' => true,
+            ],
+        ]);
+
+        $errno = 0;
+        $errstr = '';
+
+        $socket = @stream_socket_client(
+            "tls://{$host}:{$port}",
+            $errno,
+            $errstr,
+            $timeout,
+            STREAM_CLIENT_CONNECT,
+            $sslContext
+        );
+
+        if ($socket === false) {
+            throw new TrendDownloadError(
+                "$host TLS connection failed: $errstr",
+                -60
+            );
+        }
+
+        stream_set_timeout($socket, $timeout);
+
+        $method = strtoupper((string) ($options['method'] ?? 'GET'));
+        $headers = [];
+
+        $rawHeaders = $options['header'] ?? '';
+        if (is_string($rawHeaders)) {
+            $rawHeaders = preg_split('/\r\n|\n|\r/', trim($rawHeaders));
+        }
+
+        foreach ((array) $rawHeaders as $header) {
+            if (!is_string($header) || !str_contains($header, ':')) {
+                continue;
+            }
+
+            [$name, $value] = explode(':', $header, 2);
+            $headers[trim($name)] = trim($value);
+        }
+
+        // Avoid compressed responses: this fallback does not need a decompressor.
+        $headers['Host'] = $host . ($port !== 443 ? ':' . $port : '');
+        $headers['Connection'] = 'close';
+        $headers['Accept-Encoding'] = 'identity';
+
+        $body = $options['content'] ?? null;
+        if ($body !== null) {
+            $body = (string) $body;
+            $headers['Content-Length'] = (string) strlen($body);
+        }
+
+        $request = $method . ' ' . $path . " HTTP/1.1\r\n";
+
+        foreach ($headers as $name => $value) {
+            // Prevent header injection.
+            if (preg_match('/[\r\n]/', (string) $name . (string) $value)) {
+                fclose($socket);
+                throw new TrendDownloadError('Invalid HTTP header', -1);
+            }
+
+            $request .= $name . ': ' . $value . "\r\n";
+        }
+
+        $request .= "\r\n";
+
+        if ($body !== null) {
+            $request .= $body;
+        }
+
+        $written = 0;
+        $requestLength = strlen($request);
+
+        while ($written < $requestLength) {
+            $count = @fwrite($socket, substr($request, $written));
+
+            if ($count === false || $count === 0) {
+                fclose($socket);
+                throw new TrendDownloadError("$host: HTTP request write failed", -2);
+            }
+
+            $written += $count;
+        }
+
+        $response = stream_get_contents($socket);
+        $meta = stream_get_meta_data($socket);
+        fclose($socket);
+
+        if ($response === false || !empty($meta['timed_out'])) {
+            throw new TrendDownloadError("$host: HTTPS response timed out", -28);
+        }
+
+        $headerEnd = strpos($response, "\r\n\r\n");
+        if ($headerEnd === false) {
+            throw new TrendDownloadError("$host: Invalid HTTP response", 0);
+        }
+
+        $headerText = substr($response, 0, $headerEnd);
+        $responseBody = substr($response, $headerEnd + 4);
+
+        $headerLines = explode("\r\n", $headerText);
+        $statusLine = array_shift($headerLines) ?? '';
+
+        if (!preg_match('~^HTTP/\d(?:\.\d)?\s+(\d{3})~', $statusLine, $match)) {
+            throw new TrendDownloadError("$host: Invalid HTTP status", 0);
+        }
+
+        $status = (int) $match[1];
+        $responseHeaders = [];
+
+        foreach ($headerLines as $line) {
+            if (str_contains($line, ':')) {
+                [$name, $value] = explode(':', $line, 2);
+                $responseHeaders[strtolower(trim($name))] = trim($value);
+            }
+        }
+
+        // Follow HTTPS redirects only.
+        if (in_array($status, [301, 302, 303, 307, 308], true)) {
+            $location = $responseHeaders['location'] ?? '';
+
+            if ($location === '' || $redirect === $maxRedirects) {
+                throw new TrendDownloadError("$host returned HTTP $status", $status);
+            }
+
+            if (str_starts_with($location, '/')) {
+                $url = 'https://' . $host
+                    . ($port !== 443 ? ':' . $port : '')
+                    . $location;
+            } elseif (str_starts_with($location, 'https://')) {
+                $url = $location;
+            } else {
+                throw new TrendDownloadError('Unsupported redirect URL', $status);
+            }
+
+            continue;
+        }
+
+        if ($status < 200 || $status >= 300) {
+            throw new TrendDownloadError("$host returned HTTP $status", $status);
+        }
+
+        // Decode HTTP chunked transfer encoding.
+        if (
+            strtolower($responseHeaders['transfer-encoding'] ?? '')
+            === 'chunked'
+        ) {
+            $decoded = '';
+            $offset = 0;
+            $length = strlen($responseBody);
+
+            while ($offset < $length) {
+                $lineEnd = strpos($responseBody, "\r\n", $offset);
+                if ($lineEnd === false) {
+                    throw new TrendDownloadError("$host: Invalid chunked response", 0);
+                }
+
+                $chunkLine = substr($responseBody, $offset, $lineEnd - $offset);
+                $chunkSize = hexdec(explode(';', $chunkLine, 2)[0]);
+
+                $offset = $lineEnd + 2;
+
+                if ($chunkSize === 0) {
+                    break;
+                }
+
+                if ($offset + $chunkSize > $length) {
+                    throw new TrendDownloadError("$host: Incomplete HTTP response", 0);
+                }
+
+                $decoded .= substr($responseBody, $offset, $chunkSize);
+                $offset += $chunkSize + 2;
+            }
+
+            $responseBody = $decoded;
+        }
+
+        return $limit === null
+            ? $responseBody
+            : substr($responseBody, 0, $limit);
     }
-    return $body;
+
+    throw new TrendDownloadError('Too many HTTPS redirects', 0);
 }
 
 function downloadTrendCurl(string $url, array $options, ?int $limit): string
