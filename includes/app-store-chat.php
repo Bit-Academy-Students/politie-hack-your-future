@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/social-apps.php';
+require_once __DIR__ . '/trend-download.php';
 require_once __DIR__ . '/app-store-origin.php';
 require_once dirname(__DIR__) . '/herkomst.php';
 
@@ -89,11 +90,15 @@ function refreshAppStoreChat(PDO $db): void
             continue;
         }
         $url = 'https://apps.apple.com' . $path;
-        $html = @file_get_contents($url, false, $context, 0, 3_000_000);
+        try {
+            $html = downloadTrendSource($url, $context, 3_000_000);
+        } catch (TrendDownloadError $error) {
+            continue;
+        }
         if ($app['needs_country'] && $html && preg_match('~<dt\b[^>]*>\s*(Provider|Aanbieder|Seller)\s*</dt>~i', $html)) {
             storeProviderCountry($db, $id, $app['developer_url'], $url, appStoreProviderCountry($html));
         }
-        $listed = $html === false || $html === '' ? null : appStoreChatDeclaration($html);
+        $listed = $html === '' ? null : appStoreChatDeclaration($html);
         if ($listed !== null) {
             $save->execute([$id, $listed ? $url : null, gmdate('Y-m-d H:i:s')]);
         }

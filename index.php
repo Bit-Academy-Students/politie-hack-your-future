@@ -20,23 +20,25 @@ if ($requestMethod === 'POST' && ($_POST['action'] ?? null) === 'import-trends')
 
     $_SESSION['import_token'] = bin2hex(random_bytes(32));
     require_once __DIR__ . '/import.php';
-    set_time_limit(180);
+    if (function_exists('set_time_limit')) {
+        set_time_limit(180);
+    }
 
     $importStatus = [];
     try {
         foreach (importTrends($databasePath) as $import => $result) {
             if ($result['error'] !== null) {
                 error_log($import . ': ' . $result['error']);
-                $importStatus[] = $result['source'] . ' kon niet worden bijgewerkt.';
+                $importStatus[] = $result['source'] . ' kon niet worden bijgewerkt. ' . $result['hint'];
             } else {
                 $count = $result['count'];
                 $importStatus[] = $result['source'] . ' bijgewerkt (' . $count
                     . ($count === 1 ? ' resultaat).' : ' resultaten).');
             }
         }
-    } catch (RuntimeException $error) {
+    } catch (Throwable $error) {
         error_log('Trendimport: ' . $error->getMessage());
-        $importStatus[] = 'Bijwerken mislukt. De SQLite-database kon niet worden geopend.';
+        $importStatus[] = 'Bijwerken mislukt. Controleer de database en het serverlogboek.';
     }
 
     $_SESSION['import_status'] = $importStatus;
