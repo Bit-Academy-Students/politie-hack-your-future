@@ -41,7 +41,12 @@
                         <div class="feed-heading">
                             <div>
                                 <p class="source-label">Google Trends</p>
-                                <h2 id="website-hotspots-title"><?= $olderOnly ? 'Stijgende zoekinteresse in websites' : ($socialOnly ? 'Zoektrends rond sociale media' : 'Websites in opkomende zoekopdrachten') ?></h2>
+                                <h2 id="website-hotspots-title"><?= match (true) {
+                                    $olderOnly => 'Stijgende zoekinteresse in websites',
+                                    $socialOnly => 'Zoektrends rond sociale media',
+                                    isset($searchHighlights[0]['domain']) => 'Websites in opkomende zoekopdrachten',
+                                    default => 'Populaire zoekopdrachten in Nederland',
+                                } ?></h2>
                                 <?php if ($olderOnly && $searchBaseline !== null): ?>
                                     <p class="muted"><?= h(dutchDate($searchBaseline['fetched_at'])) ?> → <?= h(dutchDate($searchSnapshot['fetched_at'])) ?></p>
                                 <?php elseif ($searchSnapshot !== null): ?>
@@ -72,28 +77,34 @@
                                     </ul>
                                 <?php endif; ?>
                             <?php elseif ($searchSnapshot === null): ?>
-                                <p class="muted">Na de eerste import van Nederlandse Google Trends-gegevens verschijnen hier zoekopdrachten naar websites.</p>
-                            <?php elseif ($websiteLeads === []): ?>
-                                <p class="empty-inline"><?= $socialOnly ? 'In de laatste meting kwamen geen zoekopdrachten naar herkende sociale platforms voor.' : 'In de laatst opgehaalde zoektrends kwamen geen domeinnamen of gevolgde websites voor.' ?></p>
+                                <p class="muted">Klik op Gegevens bijwerken om Nederlandse zoektrends op te halen.</p>
+                            <?php elseif ($searchHighlights === []): ?>
+                                <p class="empty-inline"><?= $socialOnly ? 'In de laatste meting kwamen geen zoekopdrachten naar herkende sociale platforms voor.' : 'Google leverde bij deze meting geen zoekopdrachten aan.' ?></p>
                             <?php else: ?>
                                 <ul>
-                                    <?php foreach (array_slice($websiteLeads, 0, 5) as $lead): ?>
+                                    <?php foreach (array_slice($searchHighlights, 0, 5) as $lead): ?>
                                         <li>
-                                            <div>
-                                                <div class="origin-name">
-                                                    <strong><?= h($lead['domain']) ?></strong>
-                                                    <?php originIcon($lead['domain'], originFor(domain: $lead['domain'])); ?>
-                                                    <?php renderChatBadge(domain: $lead['domain'], websiteChats: $websiteChats); ?>
-                                                    <?php renderLoginBadge(domain: $lead['domain'], websiteLogins: $websiteLogins); ?>
+                                            <?php if ($lead['domain'] === null): ?>
+                                                <strong><?= h($lead['title']) ?></strong>
+                                            <?php else: ?>
+                                                <div>
+                                                    <div class="origin-name">
+                                                        <strong><?= h($lead['domain']) ?></strong>
+                                                        <?php originIcon($lead['domain'], originFor(domain: $lead['domain'])); ?>
+                                                        <?php renderChatBadge(domain: $lead['domain'], websiteChats: $websiteChats); ?>
+                                                        <?php renderLoginBadge(domain: $lead['domain'], websiteLogins: $websiteLogins); ?>
+                                                    </div>
+                                                    <div class="muted">Gezocht op Google: <?= h($lead['title']) ?></div>
                                                 </div>
-                                                <div class="muted">Gezocht op Google: <?= h($lead['title']) ?></div>
-                                            </div>
+                                            <?php endif; ?>
                                             <span class="badge"><?= h($lead['traffic_label'] ?? 'Zoekvolume onbekend') ?></span>
                                         </li>
                                     <?php endforeach; ?>
                                 </ul>
                             <?php endif; ?>
-                            <p class="muted">De zoekopdrachten wijzen op interesse in een website. De zoekvolumes zijn schattingen van Google.</p>
+                            <?php if ($olderOnly ? $olderSearchGains !== [] : $searchHighlights !== []): ?>
+                                <p class="muted">De aantallen zijn schattingen van Google. 500+ betekent minstens 500 zoekopdrachten.</p>
+                            <?php endif; ?>
                         </div>
                     </section>
                     <?php if ($olderOnly && !$socialOnly): ?>

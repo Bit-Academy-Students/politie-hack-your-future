@@ -14,7 +14,7 @@
         <header class="masthead dashboard-masthead">
             <div class="masthead-top">
                 <a class="brand" href="<?= h(dashboardUrl($comparisonWindow, false, false, $appRankLimit)) ?>">
-                    <span class="brand-mark" aria-hidden="true"></span>OSINT app tracker
+                    OSINT app tracker
                 </a>
                 <form method="post" id="import-form" action="<?= h($importDashboardUrl) ?>">
                     <input type="hidden" name="action" value="import-trends">
@@ -27,10 +27,9 @@
             </div>
             <div class="masthead-body">
                 <div class="masthead-copy">
-                    <h1>Internettrends <span>in Nederland</span></h1>
-                    <p>Volg welke apps stijgen in de Nederlandse App Store en welke websites meer aandacht krijgen.</p>
+                    <h1>Internettrends in Nederland</h1>
+                    <p>Bekijk stijgende apps, populaire zoekopdrachten en spelersaantallen op Steam.</p>
                 </div>
-                <div class="radar-art" aria-hidden="true"><span></span></div>
             </div>
         </header>
 

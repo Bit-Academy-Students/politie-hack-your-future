@@ -10,7 +10,7 @@ $websiteLogins = [];
 $websiteChats = [];
 $providerOrigins = [];
 $appSnapshot = $appBaseline = $searchSnapshot = $radarSnapshot = null;
-$risingApps = $legacyRisingApps = $chartEntries = $recentReleases = $websiteLeads = $radarDomains = [];
+$risingApps = $legacyRisingApps = $chartEntries = $recentReleases = $searchHighlights = $radarDomains = [];
 $olderSearchGains = $olderSteamGains = [];
 $searchBaseline = $steamBaseline = $steamSnapshot = null;
 $chartHistory = [];
@@ -237,12 +237,10 @@ try {
                 && $source['feed_name'] === 'trending_searches'
             ) {
                 $searchSnapshot = $snapshot;
-                foreach ($rows as $row) {
-                    if ($row['domain'] !== null) {
-                        $websiteLeads[] = $row;
-                    }
-                }
-                usort($websiteLeads, static fn(array $a, array $b): int => (($b['traffic_lower_bound'] ?? -1) <=> ($a['traffic_lower_bound'] ?? -1))
+                // Prefer identified sites. Otherwise summarize the same filtered Google snapshot.
+                $sites = array_filter($rows, static fn(array $row): bool => $row['domain'] !== null);
+                $searchHighlights = $sites ?: $rows;
+                usort($searchHighlights, static fn(array $a, array $b): int => (($b['traffic_lower_bound'] ?? -1) <=> ($a['traffic_lower_bound'] ?? -1))
                     ?: ($a['list_position'] <=> $b['list_position']));
             }
 

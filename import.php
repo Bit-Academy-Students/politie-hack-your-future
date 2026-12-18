@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// PHP 8.1+ with PDO_SQLite, SimpleXML, mbstring, and HTTPS streams enabled.
+// PHP 8.1+ with PDO_SQLite, SimpleXML, mbstring, and either cURL or HTTPS streams.
+require_once __DIR__ . '/includes/trend-download.php';
 // Run schema.sql against your existing SQLite database first.
 // Each function returns the number of imported items or throws on failure.
 
@@ -12,10 +13,7 @@ function fetchAppleTop200(): array
         'timeout' => 15,
         'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\nX-Apple-Store-Front: 143452,29\r\n",
     ]]);
-    $raw = @file_get_contents($url, false, $context);
-    if ($raw === false) {
-        throw new RuntimeException('Could not download the Dutch Apple top chart.');
-    }
+    $raw = downloadTrendSource($url, $context);
 
     $chart = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     $ids = $chart['pageData']['segmentedControl']['segments'][0]['pageData']['selectedChart']['adamIds'] ?? null;
@@ -33,10 +31,7 @@ function fetchAppleTop200(): array
     }
 
     $lookupUrl = 'https://itunes.apple.com/lookup?country=nl&entity=software&id=' . implode(',', $ids);
-    $lookupRaw = @file_get_contents($lookupUrl, false, $context);
-    if ($lookupRaw === false) {
-        throw new RuntimeException('Could not download metadata for the Dutch Apple top chart.');
-    }
+    $lookupRaw = downloadTrendSource($lookupUrl, $context);
     $lookup = json_decode($lookupRaw, true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($lookup['results'] ?? null)) {
         throw new RuntimeException('The Dutch Apple lookup did not return app metadata.');
@@ -97,10 +92,7 @@ function importAppleApps(PDO $db): int
             'timeout' => 15,
             'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/json\r\n",
         ]]);
-        $raw = @file_get_contents($url, false, $context);
-        if ($raw === false) {
-            throw new RuntimeException('Could not download the Apple RSS fallback.', 0, $error);
-        }
+        $raw = downloadTrendSource($url, $context);
         $feed = json_decode($raw, true, 512, JSON_THROW_ON_ERROR)['feed'] ?? null;
     }
     if (!is_array($feed) || !isset($feed['entry']) || !is_array($feed['entry'])) {
@@ -255,10 +247,7 @@ function importGoogleTrends(PDO $db): int
         'timeout' => 30,
         'header' => "User-Agent: SimpleTrendsImporter/1.0\r\nAccept: application/rss+xml, application/xml\r\n",
     ]]);
-    $raw = @file_get_contents($url, false, $context);
-    if ($raw === false) {
-        throw new RuntimeException('Could not download the Google feed.');
-    }
+    $raw = downloadTrendSource($url, $context);
     $previousErrors = libxml_use_internal_errors(true);
     $xml = simplexml_load_string($raw, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
     libxml_clear_errors();
@@ -406,10 +395,7 @@ function importSteamPlayers(PDO $db, array $games = [
             throw new InvalidArgumentException('Steam games must map positive app IDs to game names.');
         }
         $url = $endpoint . '?appid=' . rawurlencode($steamId);
-        $raw = @file_get_contents($url, false, $context);
-        if ($raw === false) {
-            throw new RuntimeException('Could not download Steam player count for app ' . $steamId . '.');
-        }
+        $raw = downloadTrendSource($url, $context);
         $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         $response = $data['response'] ?? [];
         if (($response['result'] ?? null) !== 1 || !isset($response['player_count'])
@@ -499,10 +485,7 @@ function importCloudflareRadar(PDO $db): int
         'follow_location' => 0,
         'header' => "Accept: application/json\r\nAuthorization: Bearer {$token}\r\n",
     ]]);
-    $raw = @file_get_contents($url, false, $context);
-    if ($raw === false) {
-        throw new RuntimeException('Could not download Cloudflare Radar. Check the token permissions and HTTPS connection.');
-    }
+    $raw = downloadTrendSource($url, $context);
     $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     $domains = $data['result']['top_0'] ?? null;
     if (($data['success'] ?? null) !== true || !is_array($domains) || !array_is_list($domains)) {
@@ -572,7 +555,7 @@ function importTrends(string $databasePath): array
         try {
             $results[$import] = ['source' => $source, 'count' => $import($db), 'error' => null];
         } catch (Throwable $error) {
-            $results[$import] = ['source' => $source, 'count' => null, 'error' => $error->getMessage()];
+            $results[$import] = ['source' => $source, 'count' => null, 'error' => $error->getMessage(), 'hint' => importFailureMessage($error)];
         }
     }
     if ($results['importAppleApps']['error'] === null && class_exists(DOMDocument::class)) {
